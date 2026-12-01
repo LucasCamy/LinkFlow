@@ -11,11 +11,18 @@ public sealed class LogitechPeripheralsRgb : IRgbDevice
 {
     private const int AllDeviceTypes = 0x07;
     private const int ConnectionSettleMs = 1000;
+    // Conservative application warm-up, not a vendor requirement or a timeout on a native SDK call.
+    private const int AgentStartupSettleMs = 5000;
     private static readonly int[] ResendDelaysMs = [0, 300, 900];
     private readonly object _syncLock = new();
     private readonly CancellationToken _lifetimeToken;
-    private NativeSdk? _native;
+    private readonly ILogitechRgbRuntime _runtime;
+    private ILogitechRgbSdk? _native;
     private bool _initialized;
+    private bool _sdkTouched;
+    private bool _cleanupFailed;
+    private int _automaticInitializationStep;
+    private LogitechRgbContext? _lastAgentContext;
     private bool _disposed;
 
     public bool IsAvailable { get; private set; }
@@ -23,65 +30,78 @@ public sealed class LogitechPeripheralsRgb : IRgbDevice
     public string? Diagnostic => DiagnosticText?.ToPortuguese();
     public string Name => "Periféricos Logitech G";
 
-    public LogitechPeripheralsRgb() { }
+    public LogitechPeripheralsRgb() : this(default) { }
 
-    public LogitechPeripheralsRgb(CancellationToken lifetimeToken) => _lifetimeToken = lifetimeToken;
+    public LogitechPeripheralsRgb(CancellationToken lifetimeToken) : this(lifetimeToken, new LogitechSystemRgbRuntime()) { }
 
-    public void Initialize() => Initialize(legacy: false);
+    internal LogitechPeripheralsRgb(CancellationToken lifetimeToken, ILogitechRgbRuntime runtime)
+    {
+        _lifetimeToken = lifetimeToken;
+        _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
+    }
 
-    private void Initialize(bool legacy)
+    public void Initialize() => Initialize(method: null);
+
+    private bool Stopping => _disposed || _lifetimeToken.IsCancellationRequested;
+
+    private void Initialize(LogitechRgbInitialization? method)
     {
         lock (_syncLock)
         {
-            if (_disposed || _initialized) return;
+            if (Stopping || _cleanupFailed) return;
+            bool invoked = false, advanced = false;
 
             try
             {
-                using var process = Process.GetCurrentProcess();
-                int sessionId = process.SessionId;
-                if (sessionId == 0)
-                {
-                    Report(EngineText.Of(EngineTexts.GHubNeedsSession));
-                    return;
-                }
+                var context = _runtime.CaptureContext();
+                bool agentChanged = ObserveAgent(context);
+                if (!CanConnect(context)) return;
+                if (_initialized && !agentChanged) return;
+                if (_native != null && !ReleaseSdk()) return;
 
-                // O G HUB recusa o SDK de um app elevado quando ele mesmo roda como usuário comum. Nem tenta:
-                // a tentativa só deixa os periféricos esperando uma cor que nunca chega.
-                if (IsBlockedByElevation(Environment.IsPrivilegedProcess, IsAgentElevatedInSession(sessionId)))
+                int settle = AgentStartupRemaining(context);
+                if (settle > 0)
                 {
-                    ReleaseSdk();
-                    Report(ElevatedDiagnostic);
-                    return;
+                    Report(EngineText.Of(EngineTexts.GHubAgentStarting));
+                    if (_runtime.WaitForCancellation(settle, _lifetimeToken) || Stopping) return;
+                    var after = _runtime.CaptureContext();
+                    ObserveAgent(after);
+                    if (!CanConnect(after)) return;
+                    // A replacement agent gets a later retry, never an unbounded series of waits.
+                    if (AgentChanged(context, after) || AgentStartupRemaining(after) > 0)
+                    {
+                        Report(EngineText.Of(EngineTexts.GHubAgentStarting));
+                        return;
+                    }
+                    context = after;
                 }
-
+                if (Stopping) return;
+                var loaded = _runtime.LoadSdk();
+                _native = loaded.Sdk;
                 if (_native == null)
                 {
-                    string? sdkFile = RuntimeInformation.ProcessArchitecture switch
-                    {
-                        Architecture.X64 => "sdk_legacy_led_x64.dll",
-                        Architecture.X86 => "sdk_legacy_led_x86.dll",
-                        _ => null
-                    };
-                    if (sdkFile == null)
-                    {
-                        Report(EngineText.Of(EngineTexts.GHubArch));
-                        return;
-                    }
-
-                    string? sdkPath = FindSdk(sdkFile);
-                    if (sdkPath == null)
-                    {
-                        Report(EngineText.Of(EngineTexts.GHubSdkMissing));
-                        return;
-                    }
-                    _native = new NativeSdk(sdkPath);
+                    Report(loaded.Diagnostic ?? EngineText.Of(EngineTexts.GHubSdkMissing));
+                    return;
                 }
+                if (Stopping) { ReleaseSdk(); return; }
 
-                _initialized = _native.Initialize(legacy);
+                var selected = method ?? (_automaticInitializationStep == 2
+                    ? LogitechRgbInitialization.Legacy : LogitechRgbInitialization.Named);
+                // One API invocation per automatic retry; missing exports use the available ABI.
+                if (selected == LogitechRgbInitialization.Named && !_native.HasNamedInitialization)
+                    selected = LogitechRgbInitialization.Legacy;
+                else if (selected == LogitechRgbInitialization.Legacy && !_native.HasLegacyInitialization)
+                    selected = LogitechRgbInitialization.Named;
+                _sdkTouched = invoked = true; // Init may create native state even when it returns false or throws.
+                _initialized = _native.Initialize(selected);
                 if (!_initialized)
                 {
-                    ReleaseSdk();
-                    Report(IsAgentInSession(sessionId) switch
+                    AdvanceOnce();
+                    if (!ReleaseSdk()) return;
+                    if (Stopping) return;
+                    var failedContext = _runtime.CaptureContext();
+                    ObserveAgent(failedContext);
+                    Report(failedContext.AgentPresent switch
                     {
                         true => EngineText.Of(EngineTexts.GHubAgentNoSdk),
                         false => EngineText.Of(EngineTexts.GHubOpenHub),
@@ -90,25 +110,82 @@ public sealed class LogitechPeripheralsRgb : IRgbDevice
                     return;
                 }
 
-                if (_lifetimeToken.WaitHandle.WaitOne(ConnectionSettleMs))
+                if (_runtime.WaitForCancellation(ConnectionSettleMs, _lifetimeToken) || Stopping)
                 {
                     ReleaseSdk();
                     return;
                 }
-                if (!_native.SelectTarget(AllDeviceTypes))
+                var connectedContext = _runtime.CaptureContext();
+                ObserveAgent(connectedContext);
+                if (!CanConnect(connectedContext)) return;
+                if (AgentChanged(context, connectedContext))
                 {
+                    if (ReleaseSdk()) Report(EngineText.Of(EngineTexts.GHubAgentStarting));
+                    return;
+                }
+                if (Stopping) { ReleaseSdk(); return; }
+                if (!_native!.SelectTarget(AllDeviceTypes))
+                {
+                    AdvanceOnce();
                     Fail(EngineText.Of(EngineTexts.GHubSelectRefused));
                     return;
                 }
+                if (Stopping) { ReleaseSdk(); return; }
                 DiagnosticText = null;
                 IsAvailable = true;
+                _automaticInitializationStep = 0;
             }
-            catch (BadImageFormatException ex) { Fail(EngineText.Of(EngineTexts.GHubIncompatible), ex); }
-            catch (DllNotFoundException ex) { Fail(EngineText.Of(EngineTexts.GHubDllLoad), ex); }
-            catch (EntryPointNotFoundException ex) { Fail(EngineText.Of(EngineTexts.GHubEntryPoint), ex); }
-            catch (Exception ex) { Fail(EngineText.Of(EngineTexts.GHubInitError), ex); }
+            catch (BadImageFormatException ex) { InitializationFailed(EngineTexts.GHubIncompatible, ex); }
+            catch (DllNotFoundException ex) { InitializationFailed(EngineTexts.GHubDllLoad, ex); }
+            catch (EntryPointNotFoundException ex) { InitializationFailed(EngineTexts.GHubEntryPoint, ex); }
+            catch (Exception ex) { InitializationFailed(EngineTexts.GHubInitError, ex); }
+
+            void InitializationFailed(string diagnostic, Exception error)
+            {
+                if (invoked) AdvanceOnce();
+                Fail(EngineText.Of(diagnostic), error);
+            }
+
+            void AdvanceOnce()
+            {
+                if (method != null || advanced) return;
+                advanced = true;
+                AdvanceAutomaticInitialization();
+            }
         }
     }
+
+    private bool CanConnect(LogitechRgbContext context)
+    {
+        EngineText? diagnostic = context.SessionId == 0 ? EngineText.Of(EngineTexts.GHubNeedsSession)
+            : IsBlockedByElevation(context.SelfElevated, context.AgentElevated) ? ElevatedDiagnostic
+            : context.AgentPresent == false ? EngineText.Of(EngineTexts.GHubOpenHub) : null;
+        if (diagnostic == null) return true;
+        if (ReleaseSdk()) Report(diagnostic);
+        return false;
+    }
+
+    private static int AgentStartupRemaining(LogitechRgbContext context)
+    {
+        if (context.AgentPresent != true || context.AgentStartedUtc == null) return 0;
+        double age = Math.Max(0, (context.ObservedUtc - context.AgentStartedUtc.Value).TotalMilliseconds);
+        return (int)Math.Clamp(Math.Ceiling(AgentStartupSettleMs - age), 0, AgentStartupSettleMs);
+    }
+
+    private static bool AgentChanged(LogitechRgbContext before, LogitechRgbContext after) =>
+        before.AgentProcessId != null && after.AgentProcessId != null && before.AgentProcessId != after.AgentProcessId ||
+        before.AgentStartedUtc != null && after.AgentStartedUtc != null && before.AgentStartedUtc != after.AgentStartedUtc;
+
+    private bool ObserveAgent(LogitechRgbContext context)
+    {
+        bool changed = _lastAgentContext != null && AgentChanged(_lastAgentContext, context);
+        if (changed || context.AgentPresent == false) _automaticInitializationStep = 0;
+        if (context.AgentPresent == false) _lastAgentContext = null;
+        else if (context.AgentPresent == true) _lastAgentContext = context;
+        return changed;
+    }
+
+    private void AdvanceAutomaticInitialization() => _automaticInitializationStep = (_automaticInitializationStep + 1) % 3;
 
     public bool SetColor(byte r, byte g, byte b, byte brightnessPercent)
     {
@@ -122,8 +199,7 @@ public sealed class LogitechPeripheralsRgb : IRgbDevice
                 if (_native!.SetLighting((int)Math.Round(r * scale), (int)Math.Round(g * scale), (int)Math.Round(b * scale)))
                     return true;
 
-                using var process = Process.GetCurrentProcess();
-                Fail(IsAgentInSession(process.SessionId) == false
+                Fail(_runtime.CaptureContext().AgentPresent == false
                     ? EngineText.Of(EngineTexts.GHubAgentLeft)
                     : EngineText.Of(EngineTexts.GHubColorRefused));
             }
@@ -135,28 +211,34 @@ public sealed class LogitechPeripheralsRgb : IRgbDevice
     public (byte R, byte G, byte B, byte Brightness)? Resend(
         Func<(byte R, byte G, byte B, byte Brightness)?> readColor, Action<int, int> onAttempt)
     {
-        for (int index = 0; index < ResendDelaysMs.Length && !_lifetimeToken.IsCancellationRequested; index++)
+        lock (_syncLock)
         {
-            if (readColor() == null) break;
-            onAttempt(index + 1, ResendDelaysMs.Length);
-            Disconnect();
-            if (_lifetimeToken.WaitHandle.WaitOne(ResendDelaysMs[index])) break;
+            if (Stopping || _cleanupFailed) return null;
+            for (int index = 0; index < ResendDelaysMs.Length && !Stopping && !_cleanupFailed; index++)
+            {
+                if (readColor() == null || Stopping) break;
+                onAttempt(index + 1, ResendDelaysMs.Length);
+                if (Stopping) break;
+                Disconnect();
+                if (_cleanupFailed || _runtime.WaitForCancellation(ResendDelaysMs[index], _lifetimeToken) || Stopping) break;
 
-            // A última tentativa também cobre versões do SDK que só aceitam a inicialização padrão.
-            Initialize(legacy: index == ResendDelaysMs.Length - 1);
-            if (!IsAvailable || _lifetimeToken.IsCancellationRequested) continue;
-            if (readColor() is not { } color) break;
-            if (SetColor(color.R, color.G, color.B, color.Brightness)) return color;
+                // A última tentativa também cobre versões do SDK que só aceitam a inicialização padrão.
+                Initialize(index == ResendDelaysMs.Length - 1 ? LogitechRgbInitialization.Legacy : LogitechRgbInitialization.Named);
+                if (!IsAvailable || Stopping) continue;
+                if (readColor() is not { } color || Stopping) break;
+                if (SetColor(color.R, color.G, color.B, color.Brightness)) return color;
+            }
+            return null;
         }
-        return null;
     }
 
     public void Disconnect()
     {
         lock (_syncLock)
         {
-            ReleaseSdk();
-            DiagnosticText = null;
+            if (_disposed) return;
+            _automaticInitializationStep = 0;
+            if (ReleaseSdk()) DiagnosticText = null;
         }
     }
 
@@ -170,27 +252,45 @@ public sealed class LogitechPeripheralsRgb : IRgbDevice
         }
     }
 
-    private void CloseSession()
+    private bool CloseSession()
     {
         IsAvailable = false;
-        if (!_initialized) return;
-
         _initialized = false;
-        try { _native!.Shutdown(); }
-        catch (Exception ex) { Log.Debug($"SDK Logitech ao encerrar a sessão: {ex.Message}"); }
+        if (_cleanupFailed) return false;
+        if (!_sdkTouched) return true;
+        // The official SDK9 sample also shuts down after a failed Init. Own one cleanup attempt per touched session.
+        _sdkTouched = false;
+        try { _native!.Shutdown(); return true; }
+        catch (Exception ex)
+        {
+            _cleanupFailed = true;
+            Report(EngineText.Of(EngineTexts.GHubCleanupFailed), ex);
+            return false;
+        }
     }
 
     private void Fail(EngineText diagnostic, Exception? exception = null)
     {
-        ReleaseSdk();
-        Report(diagnostic, exception);
+        if (ReleaseSdk()) Report(diagnostic, exception);
     }
 
-    private void ReleaseSdk()
+    private bool ReleaseSdk()
     {
-        CloseSession();
-        _native?.Dispose();
-        _native = null;
+        if (!CloseSession()) return false;
+        if (_native == null) return true;
+        try
+        {
+            _native.Dispose();
+            _native = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // Keep the only owned library if cleanup/unload cannot be confirmed. Never overlap it with a replacement.
+            _cleanupFailed = true;
+            Report(EngineText.Of(EngineTexts.GHubCleanupFailed), ex);
+            return false;
+        }
     }
 
     private void Report(EngineText diagnostic, Exception? exception = null)
@@ -198,7 +298,8 @@ public sealed class LogitechPeripheralsRgb : IRgbDevice
         string text = diagnostic.ToPortuguese();
         if (Diagnostic == text) return;
         DiagnosticText = diagnostic;
-        Log.Warn(exception == null ? text : $"{text} {exception.Message}");
+        try { _runtime.Warn(exception == null ? text : $"{text} {exception.Message}"); }
+        catch (Exception) { /* A failed logging sink must not bypass native cleanup or escape Dispose. */ }
     }
 
     private static string? FindSdk(string file)
@@ -230,39 +331,74 @@ public sealed class LogitechPeripheralsRgb : IRgbDevice
         return null;
     }
 
+    internal static LogitechRgbSdkLoad LoadSystemSdk()
+    {
+        string? file = RuntimeInformation.ProcessArchitecture switch
+        {
+            Architecture.X64 => "sdk_legacy_led_x64.dll",
+            Architecture.X86 => "sdk_legacy_led_x86.dll",
+            _ => null
+        };
+        if (file == null) return new(null, EngineText.Of(EngineTexts.GHubArch));
+        string? path = FindSdk(file);
+        return path == null ? new(null, EngineText.Of(EngineTexts.GHubSdkMissing)) : new(new NativeSdk(path));
+    }
+
+    internal static LogitechRgbContext CaptureSystemContext()
+    {
+        using var process = Process.GetCurrentProcess();
+        int sessionId = process.SessionId;
+        bool elevated = Environment.IsPrivilegedProcess;
+        var agents = CaptureAgents(sessionId, elevated);
+        return new(sessionId, elevated, agents.Elevated, agents.Present, DateTimeOffset.UtcNow, agents.ProcessId, agents.StartedUtc);
+    }
+
     public static EngineText ElevatedDiagnostic => EngineText.Of(EngineTexts.GHubElevated);
 
     /// <summary>Elevado, o SDK só funciona se o agente do G HUB também estiver elevado.</summary>
     public static bool IsBlockedByElevation(bool selfElevated, bool? agentElevated) => selfElevated && agentElevated != true;
 
-    /// <summary>True se algum agente do G HUB nesta sessão roda elevado; null se não foi possível ler.</summary>
-    private static bool? IsAgentElevatedInSession(int sessionId)
+    private static (bool? Present, bool? Elevated, int? ProcessId, DateTimeOffset? StartedUtc) CaptureAgents(int sessionId, bool checkElevation)
     {
         try
         {
             var agents = Process.GetProcessesByName("lghub_agent");
             try
             {
-                bool unknown = false;
+                bool found = false, unknown = false, elevated = false, elevationUnknown = false;
+                int? selectedProcess = null;
+                DateTimeOffset? selectedStart = null;
                 foreach (var agent in agents)
                 {
                     try
                     {
-                        if (agent.SessionId != sessionId) continue;
-                        switch (IsElevated(agent.Id))
+                        if (agent.SessionId != sessionId || agent.HasExited) continue;
+                        found = true;
+                        int id = agent.Id;
+                        if (checkElevation)
                         {
-                            case true: return true;
-                            case null: unknown = true; break;
+                            switch (IsElevated(id))
+                            {
+                                case true: elevated = true; break;
+                                case null: elevationUnknown = true; break;
+                            }
                         }
+                        DateTimeOffset? started = null;
+                        try { started = new DateTimeOffset(agent.StartTime.ToUniversalTime()); }
+                        catch (Exception error) when (error is InvalidOperationException or Win32Exception or NotSupportedException) { }
+                        // During replacement, wait conservatively for the newest observed agent in this session.
+                        if (selectedProcess == null || started is { } actualStart && (selectedStart == null || actualStart > selectedStart.Value))
+                            (selectedProcess, selectedStart) = (id, started);
                     }
                     catch (InvalidOperationException) { /* O agente encerrou entre a enumeração e a leitura. */ }
                     catch (Win32Exception) { unknown = true; }
                 }
-                return unknown ? null : false;
+                return (found ? true : unknown ? null : false, elevated ? true : elevationUnknown ? null : false,
+                    selectedProcess, selectedStart);
             }
             finally { foreach (var agent in agents) agent.Dispose(); }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { return null; }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { return (null, null, null, null); }
     }
 
     private static bool? IsElevated(int processId)
@@ -302,28 +438,7 @@ public sealed class LogitechPeripheralsRgb : IRgbDevice
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CloseHandle(nint handle);
 
-    private static bool? IsAgentInSession(int sessionId)
-    {
-        try
-        {
-            var agents = Process.GetProcessesByName("lghub_agent");
-            try
-            {
-                bool unknown = false;
-                foreach (var agent in agents)
-                {
-                    try { if (agent.SessionId == sessionId && !agent.HasExited) return true; }
-                    catch (InvalidOperationException) { /* O agente encerrou entre a enumeração e a leitura. */ }
-                    catch (Win32Exception) { unknown = true; }
-                }
-                return unknown ? null : false;
-            }
-            finally { foreach (var agent in agents) agent.Dispose(); }
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { return null; }
-    }
-
-    private sealed class NativeSdk : IDisposable
+    private sealed class NativeSdk : ILogitechRgbSdk
     {
         private readonly nint _library;
         private readonly InitWithName? _namedInit;
@@ -357,7 +472,9 @@ public sealed class LogitechPeripheralsRgb : IRgbDevice
         private T GetExport<T>(string name) where T : Delegate =>
             Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(_library, name));
 
-        public bool Initialize(bool legacy) => (legacy || _namedInit == null) && _legacyInit != null
+        public bool HasNamedInitialization => _namedInit != null;
+        public bool HasLegacyInitialization => _legacyInit != null;
+        public bool Initialize(LogitechRgbInitialization method) => (method == LogitechRgbInitialization.Legacy || _namedInit == null) && _legacyInit != null
             ? _legacyInit() : _namedInit!("LinkFlow");
         public bool SelectTarget(int type) => _target(type);
         public bool SetLighting(int r, int g, int b) => _color(r, g, b);

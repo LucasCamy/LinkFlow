@@ -371,7 +371,13 @@
     <value>Lighting SDK not found in the Logitech G HUB installation.</value>
   </data>
   <data name="GHubAgentNoSdk" xml:space="preserve">
-    <value>The G HUB agent is running, but the SDK did not start. Check in G HUB whether games and apps are allowed to control the lighting.</value>
+    <value>G HUB is running, but refused the lighting connection. LinkFlow will retry automatically.</value>
+  </data>
+  <data name="GHubAgentStarting" xml:space="preserve">
+    <value>G HUB is starting. Waiting for its agent to be ready before connecting the lighting.</value>
+  </data>
+  <data name="GHubCleanupFailed" xml:space="preserve">
+    <value>The Logitech SDK failed to close its previous connection. Close LinkFlow from the tray and reopen it to release the session.</value>
   </data>
   <data name="GHubOpenHub" xml:space="preserve">
     <value>SDK installed. Open G HUB in this Windows session to connect the lighting.</value>
