@@ -198,6 +198,8 @@ public static class EngineTexts
     public const string GHubArch = nameof(GHubArch);
     public const string GHubSdkMissing = nameof(GHubSdkMissing);
     public const string GHubAgentNoSdk = nameof(GHubAgentNoSdk);
+    public const string GHubAgentStarting = nameof(GHubAgentStarting);
+    public const string GHubCleanupFailed = nameof(GHubCleanupFailed);
     public const string GHubOpenHub = nameof(GHubOpenHub);
     public const string GHubNotStarted = nameof(GHubNotStarted);
     public const string GHubSelectRefused = nameof(GHubSelectRefused);
