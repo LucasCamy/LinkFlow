@@ -20,6 +20,11 @@ public partial class App : Application
     private SingleInstance? _instance;
     private TrayIconService? _tray;
     private int _exiting;
+    private Task? _exitTask;
+    private Task? _engineShutdownTask;
+    private AppShutdownCoordinator? _shutdownCoordinator;
+    private bool _allShutdownStepsRequested;
+    private bool _exitGuardianStarted;
     private bool _handoffToService;
     private DispatcherTimer? _serviceWatch;
     private DateTime _lastTrayUpdate;
@@ -36,6 +41,7 @@ public partial class App : Application
 
     internal PeripheralRgbDiagnosticSnapshot? PeripheralsRgbDiagnostics => _peripheralBridge?.DiagnosticSnapshot;
     internal PeripheralRgbDiagnosticExportStatus? PeripheralsRgbDiagnosticExportStatus => _peripheralBridge?.DiagnosticExportStatus;
+    internal Task? ExitCompletion => _exitTask;
 
     public static new App Current => (App)Application.Current;
 
@@ -71,12 +77,30 @@ public partial class App : Application
         Log.Configure(Options.ServiceCommand != null || Options.InstallDriverRequested ? "app-admin" : "app",
             Environment.GetEnvironmentVariable("LINKFLOW_DEBUG") == "1" ? LogLevel.Debug : LogLevel.Info);
         Log.Info($"Idioma da interface: {UiLanguage.Culture.Name}.");
+        if (Options.ExitGuardianRequested)
+        {
+            int guardianCode = Options.ExitGuardian is { } target
+                ? await AppExitGuardian.RunAsync(target, Options.Simulate, Log.Warn)
+                : AppExitGuardian.InvalidRequest;
+            Shutdown(guardianCode);
+            return;
+        }
         // Como administrador o app grava configuração e logs na pasta compartilhada: protege antes
         // (inclusive ao instalar o serviço, antes de ele existir). Sem privilégio, não faz nada.
         if (!Options.Simulate && Environment.GetEnvironmentVariable("LINKFLOW_DATA_DIR") == null)
             SharedDataSecurity.TryHarden(AppPaths.SharedDir);
 
-        if (Options.WaitPid is { } waitPid) WaitForProcessExit(waitPid);
+        if (Options.InvalidWaitIdentity)
+        {
+            Log.Warn("Identidade inválida do processo anterior; inicialização cancelada.");
+            Shutdown(87);
+            return;
+        }
+        if (Options.WaitPid is { } waitPid && !await WaitForProcessExitAsync(waitPid))
+        {
+            Shutdown(1460);
+            return;
+        }
 
         if (Options.InstallDriverRequested)
         {
@@ -98,16 +122,20 @@ public partial class App : Application
         if (!testRun)
         {
             _instance = new SingleInstance(Options.Simulate ? "LinkFlow.App.Sim" : "LinkFlow.App");
+            if (Options.ExitRunning)
+            {
+                var proof = await new AppProcessExit(Options.Simulate).RequestExitAsync(
+                    _instance.SignalExit, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(30));
+                Log.Info($"Pedido de saída: término confirmado={proof.Confirmed}; resultado={proof.Outcome}; {proof.Detail}");
+                _instance.Dispose();
+                _instance = null;
+                Shutdown(proof.Confirmed ? 0 : 1460);
+                return;
+            }
             if (!_instance.IsFirstInstance)
             {
                 int exitCode = 0;
-                if (Options.ExitRunning)
-                {
-                    Log.Info("--exit: pedindo encerramento da instância em execução.");
-                    _instance.SignalExit();
-                    if (!_instance.WaitForFirstInstanceExit(TimeSpan.FromSeconds(15))) exitCode = 1460;
-                }
-                else if (Options.StartInTray)
+                if (Options.StartInTray)
                 {
                     // Início automático duplicado (tarefa antiga + chave Run): não abre a janela de quem já está na bandeja.
                     Log.Info("LinkFlow já está aberto: início automático repetido ignorado.");
@@ -124,9 +152,13 @@ public partial class App : Application
                 Shutdown(exitCode);
                 return;
             }
-            if (Options.ExitRunning)
+            var previous = await new AppProcessExit(Options.Simulate).WaitForOwnersExitAsync(TimeSpan.FromSeconds(3));
+            if (!previous.Confirmed)
             {
-                Shutdown(); // nada em execução para encerrar
+                Log.Warn($"A imagem da interface anterior ainda não terminou; não haverá outro controlador. {previous.Detail}");
+                _instance.Dispose();
+                _instance = null;
+                Shutdown(1460);
                 return;
             }
             _instance.Listen(
@@ -164,6 +196,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             feedback?.Dispose();
+            if (Volatile.Read(ref _exiting) == 1) return; // The explicit shutdown owns the remaining cleanup.
             Log.Error("Falha ao iniciar a interface", ex);
             MessageBox.Show(string.Format(Strings.Startup_Failed, ex.Message), "LinkFlow", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
@@ -339,15 +372,23 @@ public partial class App : Application
 
     // ------------------------------------------------------------------ Serviço / elevação
 
-    private static void WaitForProcessExit(int pid)
+    private async Task<bool> WaitForProcessExitAsync(int pid)
     {
         try
         {
-            using var p = System.Diagnostics.Process.GetProcessById(pid);
-            p.WaitForExit(15000);
+            var proof = await new AppProcessExit(Options.Simulate).WaitForPidExitAsync(pid,
+                Options.WaitStartFileTime is { } birth ? DateTimeOffset.FromFileTime(birth) : null,
+                TimeSpan.FromSeconds(30));
+            if (!proof.Confirmed) Log.Warn($"Processo anterior {pid} não terminou; continuação cancelada. {proof.Detail}");
+            return proof.Confirmed;
         }
-        catch (ArgumentException) { /* já encerrou */ }
-        catch (Exception ex) { Log.Warn($"Falha aguardando processo {pid}: {ex.Message}"); }
+        catch (Exception ex) { Log.Warn($"Falha aguardando processo {pid}: {ex.Message}"); return false; }
+    }
+
+    private static string SelfWaitArguments()
+    {
+        using var self = Process.GetCurrentProcess();
+        return $"--wait-pid {self.Id} --wait-start-filetime {self.StartTime.ToUniversalTime().ToFileTimeUtc().ToString(CultureInfo.InvariantCulture)}";
     }
 
     /// <summary>
@@ -361,7 +402,7 @@ public partial class App : Application
         SettingsVm.RefreshAutoStart();
         if (result != AutoStartMigration.Migrated || !Options.StartInTray || !AutoStartManager.IsElevated) return;
 
-        if (UnelevatedLauncher.Start(AutoStartManager.ExePath, $"--tray --wait-pid {Environment.ProcessId}", AppContext.BaseDirectory))
+        if (UnelevatedLauncher.Start(AutoStartManager.ExePath, "--tray " + SelfWaitArguments(), AppContext.BaseDirectory))
         {
             Log.Info("Reabrindo a interface sem administrador.");
             Dispatcher.BeginInvoke(ExitApplication);
@@ -387,7 +428,7 @@ public partial class App : Application
     /// </summary>
     public bool SwitchMode(string serviceCommand)
     {
-        string args = $"--{serviceCommand} --wait-pid {Environment.ProcessId} --launch-ui";
+        string args = $"--{serviceCommand} {SelfWaitArguments()} --launch-ui";
         if (!ServiceManager.StartElevated(args, wait: false, out _)) return false;
         Log.Info($"Trocando de modo ({serviceCommand}); a interface será reaberta.");
         ExitApplication();
@@ -397,7 +438,7 @@ public partial class App : Application
     /// <summary>Reabre o LinkFlow como administrador (modo local completo).</summary>
     public bool RestartElevated()
     {
-        if (!ServiceManager.StartElevated($"--wait-pid {Environment.ProcessId}", wait: false, out _)) return false;
+        if (!ServiceManager.StartElevated(SelfWaitArguments(), wait: false, out _)) return false;
         ExitApplication();
         return true;
     }
@@ -457,6 +498,7 @@ public partial class App : Application
 
     public void ShowMainWindow()
     {
+        if (Volatile.Read(ref _exiting) == 1) return;
         // Pedido de abrir a janela (novo clique no atalho) enquanto ainda espera o serviço: abre ao terminar
         if (MainView == null) _activateWhenReady = true;
         else MainView.ShowFromTray();
@@ -519,7 +561,7 @@ public partial class App : Application
     private void RelaunchAsServiceClient()
     {
         // Como cliente do serviço a interface não precisa de administrador: não herda a elevação do modo local.
-        if (!UnelevatedLauncher.Start(AutoStartManager.ExePath, $"--tray --wait-pid {Environment.ProcessId}", AppContext.BaseDirectory))
+        if (!UnelevatedLauncher.Start(AutoStartManager.ExePath, "--tray " + SelfWaitArguments(), AppContext.BaseDirectory))
             Log.Warn("Não foi possível reabrir a interface. Abra o LinkFlow pelo menu Iniciar.");
     }
 
@@ -532,7 +574,7 @@ public partial class App : Application
     public void RestartInterface()
     {
         Settings.Flush();
-        string args = $"--wait-pid {Environment.ProcessId}" + (Options.Simulate ? " --simulate" : string.Empty);
+        string args = SelfWaitArguments() + (Options.Simulate ? " --simulate" : string.Empty);
         try
         {
             Process.Start(new ProcessStartInfo(Environment.ProcessPath!, args) { UseShellExecute = false });
@@ -551,31 +593,123 @@ public partial class App : Application
     {
         if (Interlocked.Exchange(ref _exiting, 1) == 1) return;
         Log.Info("Encerrando LinkFlow.");
-        _startupCancel.Cancel();
-        try { MainView?.CloseForExit(); } catch { }
-        Shutdown();
+        _exitTask = ShutdownAndExitAsync();
+    }
+
+    private async Task ShutdownAndExitAsync()
+    {
+        bool remote = _engine?.IsRemote == true;
+        try
+        {
+            _shutdownCoordinator = new(BuildShutdownSteps(), error => Log.Error("Etapa do encerramento", error));
+            var report = await _shutdownCoordinator.RunAsync();
+            _allShutdownStepsRequested = true;
+            foreach (var step in report.Steps.Where(step => !step.CompletedSuccessfully))
+                Log.Warn($"Encerramento: {step.Name}={step.State}; {step.Error}");
+            StartExitGuardian(remote, report.Find("engine-client")?.CompletedSuccessfully == true);
+            await PersistShutdownReportAsync(report).WaitAsync(TimeSpan.FromSeconds(1));
+        }
+        catch (Exception error)
+        {
+            try { Log.Error("Falha ao coordenar o encerramento", error); } catch { }
+        }
+        finally { Shutdown(); }
+    }
+
+    private IEnumerable<AppShutdownStep> BuildShutdownSteps()
+    {
+        yield return AppShutdownStep.Action("events", () =>
+        {
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            _serviceWatch?.Stop();
+        }, TimeSpan.FromSeconds(1));
+        yield return new("startup", async () =>
+        {
+            await _startupCancel.CancelAsync();
+            return AppShutdownStepCompletion.Success;
+        }, TimeSpan.FromSeconds(1));
+        yield return AppShutdownStep.Action("updates", () => Updates?.Dispose(), TimeSpan.FromSeconds(1));
+        yield return AppShutdownStep.Action("automation", () => _automation?.Dispose(), TimeSpan.FromSeconds(1));
+        yield return AppShutdownStep.Action("window", () => MainView?.CloseForExit(), TimeSpan.FromSeconds(1));
+        yield return AppShutdownStep.Action("view-model", () => _vm?.Dispose(), TimeSpan.FromSeconds(1));
+        yield return AppShutdownStep.Action("tray", () => _tray?.Dispose(), TimeSpan.FromSeconds(1));
+        yield return new("peripherals", async () =>
+        {
+            if (_peripheralBridge == null) return AppShutdownStepCompletion.Success;
+            _peripheralBridge.RequestStop();
+            var stopped = await _peripheralBridge.Completion;
+            return stopped.Succeeded ? AppShutdownStepCompletion.Success
+                : AppShutdownStepCompletion.Failure(stopped.Failures.Count == 0 ? "Limpeza do SDK não confirmada."
+                    : string.Join("; ", stopped.Failures.Take(4).Select(failure => failure.Stage + ": " + failure.Detail)));
+        }, TimeSpan.FromSeconds(5));
+        yield return new("settings", async () => Settings == null || await Settings.StopAndFlushAsync()
+            ? AppShutdownStepCompletion.Success : AppShutdownStepCompletion.Failure("As preferências não foram gravadas."), TimeSpan.FromSeconds(2));
+        yield return new("engine-client", async () =>
+        {
+            await EngineShutdownTask();
+            return AppShutdownStepCompletion.Success;
+        }, TimeSpan.FromSeconds(8));
+    }
+
+    private Task EngineShutdownTask()
+    {
+        if (_engineShutdownTask != null) return _engineShutdownTask;
+        try { return _engineShutdownTask = _engine?.ShutdownAsync(restoreHardwareMode: !_handoffToService) ?? Task.CompletedTask; }
+        catch (Exception error) { return _engineShutdownTask = Task.FromException(error); }
+    }
+
+    private void StartExitGuardian(bool remote, bool engineReleased)
+    {
+        if (_exitGuardianStarted || _engine == null || Options.ScreenshotPath != null || Options.ExitGuardianRequested) return;
+        _exitGuardianStarted = AppExitGuardian.TryStart(Options.Simulate, remote, engineReleased, out int? guardian, out string? error);
+        if (_exitGuardianStarted) Log.Info($"Guardião do encerramento iniciado (PID {guardian}).");
+        else if (error != null) Log.Warn($"Não foi possível iniciar o guardião do encerramento: {error}");
+    }
+
+    private async Task PersistShutdownReportAsync(AppShutdownReport report)
+    {
+        try
+        {
+            string path = Path.Combine(AppPaths.UserDir, "diagnostics", "last-app-shutdown.json");
+            string json = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                schema = 1, processId = Environment.ProcessId, capturedUtc = DateTimeOffset.UtcNow,
+                mode = Options.Simulate ? "Simulated" : _engine?.IsRemote == true ? "ServiceClient" : "Local",
+                processExitConfirmed = false,
+                evidence = "Cleanup requests only; the external verifier confirms process exit. Local engine StopAsync can return with hardware ownership retained; its completion never authorizes forced exit.", report
+            }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true,
+                Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } });
+            await Task.Run(() =>
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try { File.WriteAllText(temporary, json); File.Move(temporary, path, overwrite: true); }
+                finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            }).ConfigureAwait(false);
+        }
+        catch (Exception error) { try { Log.Warn($"Registro do encerramento: {error.Message}"); } catch { } }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        try
-        {
-            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
-            Updates?.Dispose();
-            Settings?.Flush();
-            _tray?.Dispose();
-            _peripheralBridge?.Dispose();
-            _automation?.Dispose();
-            _vm?.Dispose();
-            _engine?.ShutdownAsync(restoreHardwareMode: !_handoffToService).Wait(TimeSpan.FromSeconds(6));
-            _instance?.Dispose();
-            if (_handoffToService) RelaunchAsServiceClient();
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Erro ao encerrar", ex);
-        }
+        // OS shutdown/startup failure can bypass the awaited path. Each request remains independent and idempotent.
+        if (!_allShutdownStepsRequested && !Options.ExitGuardianRequested &&
+            (_engine != null || Settings != null || Updates != null || _peripheralBridge != null))
+            foreach (var step in BuildShutdownSteps())
+                try { _ = ObserveEmergencyCleanupAsync(step.Execute()); }
+                catch (Exception error) { try { Log.Error($"Encerramento emergencial: {step.Name}", error); } catch { } }
+        try { StartExitGuardian(_engine?.IsRemote == true, _engineShutdownTask?.IsCompletedSuccessfully == true); }
+        catch (Exception error) { try { Log.Error("Guardião do encerramento", error); } catch { } }
+        try { _instance?.Dispose(); } catch (Exception error) { try { Log.Error("Liberação da instância", error); } catch { } }
+        try { if (_handoffToService && _engineShutdownTask?.IsCompletedSuccessfully == true) RelaunchAsServiceClient(); }
+        catch (Exception error) { try { Log.Error("Reabertura da interface", error); } catch { } }
         base.OnExit(e);
+    }
+
+    private static async Task ObserveEmergencyCleanupAsync(Task<AppShutdownStepCompletion> completion)
+    {
+        try { await completion.ConfigureAwait(false); }
+        catch (Exception error) { try { Log.Error("Encerramento emergencial pendente", error); } catch { } }
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

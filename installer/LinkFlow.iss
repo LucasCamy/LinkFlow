@@ -1,6 +1,10 @@
 ﻿; Instalador do LinkFlow (Inno Setup 6). Gerado por scripts\release.ps1, que define
 ; AppVersion e SourceDir (pasta publicada self-contained, não precisa de .NET instalado).
 
+#ifdef PreflightFixture
+  #error PreflightFixture is allowed only in tests/InstallerPreflightFixture.iss, never in the product installer.
+#endif
+
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
@@ -77,6 +81,8 @@ ptbr.UpdateTargetError=Abra a instalação atual do LinkFlow e verifique novamen
 en.UpdateTargetError=Open the installed copy of LinkFlow and check again for a newer version.
 ptbr.CloseAppError=Não foi possível fechar o LinkFlow. Encerre o aplicativo pela bandeja e tente novamente.
 en.CloseAppError=Could not close LinkFlow. Exit the app from the system tray and try again.
+ptbr.AppStillRunningError=A saída completa do LinkFlow não pôde ser confirmada. O serviço ainda não foi parado e os arquivos não foram substituídos. Encerre o aplicativo pela bandeja e tente novamente. Se o processo continuar preso, reinicie o Windows antes de atualizar.
+en.AppStillRunningError=LinkFlow's complete exit could not be confirmed. The service has not been stopped and no files have been replaced. Exit the app from the tray and retry. If its process remains stuck, restart Windows before updating.
 ptbr.StopServiceError=Não foi possível parar o serviço do LinkFlow. Tente novamente.
 en.StopServiceError=Could not stop the LinkFlow service. Try again.
 ptbr.StartServiceError=Não foi possível reiniciar o serviço do LinkFlow. Você pode tentar de novo nas configurações do aplicativo.
@@ -118,9 +124,11 @@ const
   ServiceKey = 'SYSTEM\CurrentControlSet\Services\LinkFlowService';
 
 var
-  RestartService: Boolean;
   ReopenApp: Boolean;
   InstallServiceTask: Boolean;
+
+#include "ProcessPreflight.iss"
+#include "ServiceLifecycle.iss"
 
 function IsAppUpdate: Boolean;
 begin
@@ -148,74 +156,9 @@ begin
     (ComparePackedVersion(SetupVersion, ExistingVersion) > 0);
 end;
 
-function QueryServiceState: String;
-var
-  Code, I: Integer;
-  Output: TExecOutput;
-begin
-  Result := '';
-  if not ExecAndCaptureOutput(ExpandConstant('{sys}\sc.exe'), 'query LinkFlowService', '', SW_HIDE,
-    ewWaitUntilTerminated, Code, Output) then Exit;
-  if (Code <> 0) or Output.Error then Exit;
-  { O nome do campo é localizado, mas o valor do estado após os dois pontos é fixo. }
-  for I := 0 to GetArrayLength(Output.StdOut) - 1 do
-  begin
-    if Pos(' RUNNING', Output.StdOut[I]) > 0 then Result := 'RUNNING';
-    if Pos(' START_PENDING', Output.StdOut[I]) > 0 then Result := 'START_PENDING';
-    if Pos(' STOP_PENDING', Output.StdOut[I]) > 0 then Result := 'STOP_PENDING';
-    if Pos(' STOPPED', Output.StdOut[I]) > 0 then Result := 'STOPPED';
-  end;
-end;
-
-function WaitForServiceState(const TargetState: String): Boolean;
-var
-  I: Integer;
-  State: String;
-begin
-  for I := 1 to 40 do
-  begin
-    State := QueryServiceState;
-    Result := State = TargetState;
-    if Result or (State = '') then Exit;
-    Sleep(500);
-  end;
-end;
-
-function StopInstalledService: Boolean;
-var
-  ImagePath, Expected, State: String;
-  Code: Integer;
-begin
-  Result := True;
-  if not RegQueryStringValue(HKLM64, ServiceKey, 'ImagePath', ImagePath) then Exit;
-  Expected := ExpandConstant('{app}\LinkFlow.Service.exe');
-  if (CompareText(ImagePath, '"' + Expected + '"') <> 0) and (CompareText(ImagePath, Expected) <> 0) then Exit;
-
-  State := QueryServiceState;
-  if State = 'STOPPED' then Exit;
-  Result := False;
-  if State = '' then Exit;
-  if State <> 'STOP_PENDING' then
-  begin
-    RestartService := True;
-    if not ExecAndLogOutput(ExpandConstant('{sys}\sc.exe'), 'stop LinkFlowService', '', SW_HIDE,
-      ewWaitUntilTerminated, Code, nil) or ((Code <> 0) and (Code <> 1062)) then Exit;
-  end;
-  Result := WaitForServiceState('STOPPED');
-end;
-
-function StartInstalledService: Boolean;
-var
-  Code: Integer;
-begin
-  Result := ExecAndLogOutput(ExpandConstant('{sys}\sc.exe'), 'start LinkFlowService', '', SW_HIDE,
-    ewWaitUntilTerminated, Code, nil) and ((Code = 0) or (Code = 1056)) and WaitForServiceState('RUNNING');
-end;
-
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Directory, Exe, ServiceImage: String;
-  Code: Integer;
+  Directory, Exe, Error: String;
 begin
   Result := '';
   Directory := ExpandConstant('{app}');
@@ -226,17 +169,42 @@ begin
     Result := CustomMessage('UpdateTargetError');
     Exit;
   end;
-  if FileExists(Exe) and RegQueryStringValue(HKLM64, ServiceKey, 'ImagePath', ServiceImage) then
-    InstallServiceTask := False;
-  if FileExists(Exe) then
+  if not CaptureOriginalService(AddBackslash(Directory) + 'LinkFlow.Service.exe', Error) then
   begin
-    ReopenApp := IsAppUpdate;
-    if not ExecAsOriginalUser(Exe, '--exit', Directory, SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-    begin
-      Result := CustomMessage('CloseAppError');
-      Exit;
-    end;
-    if not StopInstalledService then Result := CustomMessage('StopServiceError');
+    Log('Service preflight failed: ' + Error);
+    Result := CustomMessage('StopServiceError');
+    Exit;
+  end;
+  if FileExists(Exe) and OriginalServicePresent then
+    InstallServiceTask := False;
+  if not PFEnsureAppExited(Exe, True, 30000, Error) then
+  begin
+    Log('App process preflight failed before service stop: ' + Error);
+    Result := CustomMessage('AppStillRunningError') + #13#10 + Error;
+    Exit;
+  end;
+  ReopenApp := IsAppUpdate;
+  ServiceRestoreArmed := True; { before RM: restore an original running service even if RM stops it }
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Error: String;
+begin
+  if CurStep <> ssInstall then Exit;
+  { Inno queries RM after PrepareToInstall, then calls ssInstall before
+    PerformInstall/RmShutdown/file copying. Do not stop the service earlier. }
+  if not PFEnsureAppExited(ExpandConstant('{app}\LinkFlow.App.exe'), False, 3000, Error) then
+  begin
+    Log('App reappeared or exit proof failed before installation: ' + Error);
+    MsgBox(CustomMessage('AppStillRunningError') + #13#10 + Error, mbError, MB_OK);
+    Abort;
+  end;
+  if not StopInstalledService then
+  begin
+    Log('Could not stop the verified LinkFlow service before file installation.');
+    MsgBox(CustomMessage('StopServiceError'), mbError, MB_OK);
+    Abort;
   end;
 end;
 
@@ -245,10 +213,9 @@ var
   Exe, Directory: String;
   Code: Integer;
 begin
-  if not RestartService and not ReopenApp then Exit;
   Directory := ExpandConstant('{app}');
   Exe := AddBackslash(Directory) + 'LinkFlow.App.exe';
-  if RestartService and not StartInstalledService then
+  if not RestoreOriginalService then
     MsgBox(CustomMessage('StartServiceError'), mbError, MB_OK);
   if ReopenApp and not ExecAsOriginalUser(Exe, '', Directory, SW_SHOWNORMAL, ewNoWait, Code) then
     MsgBox(CustomMessage('ReopenError'), mbError, MB_OK);
