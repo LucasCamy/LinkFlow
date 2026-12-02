@@ -81,6 +81,10 @@ var
   PFTestNativeReappeared, PFTestWmiReappeared: TPFProcesses;
   PFTestDisappearAt, PFTestReappearAt, PFTestHandlesExitAt: Int64;
   PFTestCollectError: String;
+  PFTestNativeErrorBeforeUntil, PFTestNativeErrorAfterFrom, PFTestNativeErrorAfterUntil: Int64;
+  PFTestNativeObservationFailures: Integer;
+  PFTestNativeErrorHandle: THandle;
+  PFTestReleasedErrorHandles: Integer;
   PFTestSignalSucceeds, PFTestSignalled, PFTestHandlesExited: Boolean;
   PFTestNativeExitEvent: THandle;
   PFTestSignalCount: Integer;
@@ -215,7 +219,12 @@ begin
     if Items[I].Handle <> 0 then
     begin
 #ifdef PreflightFixture
-      if not PFTestMode then
+      if PFTestMode then
+      begin
+        if Items[I].Handle = PFTestNativeErrorHandle then
+          PFTestReleasedErrorHandles := PFTestReleasedErrorHandles + 1;
+      end
+      else
 #endif
         PFCloseHandle(Items[I].Handle);
       Items[I].Handle := 0;
@@ -270,6 +279,20 @@ begin
   if PFTestMode then
   begin
     if PFTestCollectError <> '' then begin Error := PFTestCollectError; Exit; end;
+    if ((not PFTestSignalled) and (PFTestNow < PFTestNativeErrorBeforeUntil)) or
+      (PFTestSignalled and (PFTestNow >= PFTestNativeErrorAfterFrom) and
+       (PFTestNow < PFTestNativeErrorAfterUntil)) then
+    begin
+      PFTestNativeObservationFailures := PFTestNativeObservationFailures + 1;
+      { A failed scan may already own handles for earlier, fully read entries. }
+      if PFTestNativeErrorHandle <> 0 then
+      begin
+        SetArrayLength(Items, 1);
+        Items[0].Handle := PFTestNativeErrorHandle;
+      end;
+      Error := 'process-image:123:31';
+      Exit;
+    end;
     if PFTestNow >= PFTestReappearAt then Items := PFTestNativeReappeared
     else if PFTestSignalled and (PFTestNow >= PFTestDisappearAt) then Items := PFTestNativeAfter
       else Items := PFTestNative;
@@ -319,13 +342,26 @@ begin
             ImageSize := 32768;
             SetLength(Item.Image, ImageSize);
             if not PFQueryFullProcessImageName(Process, 0, Item.Image, ImageSize) then
-            begin Error := 'process-image:' + IntToStr(Item.Pid) + ':' + IntToStr(PFGetLastError); Exit; end;
+            begin
+              LastError := PFGetLastError;
+              Error := 'process-image:' + IntToStr(Item.Pid) + ':' + IntToStr(LastError);
+              Exit;
+            end;
             SetLength(Item.Image, ImageSize);
             if PFSamePath(Item.Image, Exe) then
             begin
-              if not PFGetProcessTimes(Process, Birth, Exited, Kernel, User) or
-                not PFProcessIdToSessionId(Item.Pid, Item.Session) then
-              begin Error := 'process-identity:' + IntToStr(Item.Pid) + ':' + IntToStr(PFGetLastError); Exit; end;
+              if not PFGetProcessTimes(Process, Birth, Exited, Kernel, User) then
+              begin
+                LastError := PFGetLastError;
+                Error := 'process-birth:' + IntToStr(Item.Pid) + ':' + IntToStr(LastError);
+                Exit;
+              end;
+              if not PFProcessIdToSessionId(Item.Pid, Item.Session) then
+              begin
+                LastError := PFGetLastError;
+                Error := 'process-session:' + IntToStr(Item.Pid) + ':' + IntToStr(LastError);
+                Exit;
+              end;
               Item.Birth := PFTicks(Birth);
               Item.Handle := Process;
               if not PFAdd(Items, Item, Error) then Exit;
@@ -534,13 +570,26 @@ begin
   if not Result then Error := 'exit-launch:' + IntToStr(Code);
 end;
 
+function PFRetryableObservation(const Error: String): Boolean;
+begin
+  { An incomplete OS read can be retried. A complete observation that identifies
+    another session/a changed identity, or a violated bound, cannot authorize any
+    action and stays a hard preflight failure. }
+  Result := (Pos('app-other-session:', Error) <> 1) and
+    (Pos('process-identity-changed:', Error) <> 1) and
+    (Error <> 'process-count-limit') and (Error <> 'snapshot-entry-limit') and
+    (Error <> 'wmi-process-count-limit') and (Pos('wmi-invalid-', Error) <> 1);
+end;
+
 function PFEnsureAppExited(const Exe: String; RequestExit: Boolean;
   WaitMilliseconds: Integer; var Error: String): Boolean;
 var
   Session: DWORD;
   Original, Native, Wmi: TPFProcesses;
-  Deadline: Int64;
-  EmptyCount: Integer;
+  Deadline, Remaining: Int64;
+  EmptyCount, ObservationFailures: Integer;
+  Collected, HandlesExited: Boolean;
+  LastObservationError: String;
 begin
   Result := False;
   Error := '';
@@ -551,8 +600,40 @@ begin
   begin Error := 'installer-session:' + IntToStr(PFGetLastError); Exit; end;
   if not PFConnectWmi(Error) then Exit;
   Deadline := PFNow + WaitMilliseconds;
+  ObservationFailures := 0;
+  LastObservationError := '';
   try
-    if not PFCollect(Exe, Session, Deadline, Original, Wmi, Error) then Exit;
+    { A snapshot can race an exiting process: e.g. QueryFullProcessImageName
+      returns ERROR_GEN_FAILURE(31) after Toolhelp has listed that PID. Such an
+      observation is UNKNOWN, never absence. Obtain a complete identity proof
+      before requesting exit; retry without extending the original deadline. }
+    Collected := False;
+    while (not Collected) and (PFNow < Deadline) do
+    begin
+      PFRelease(Original);
+      PFRelease(Wmi);
+      Error := '';
+      Collected := PFCollect(Exe, Session, Deadline, Original, Wmi, Error);
+      if not Collected then
+      begin
+        if not PFRetryableObservation(Error) then Exit;
+        ObservationFailures := ObservationFailures + 1;
+        if (ObservationFailures = 1) or (Error <> LastObservationError) then
+          Log('App exit identity observation incomplete; retrying: ' + Error);
+        LastObservationError := Copy(Error, 1, 240);
+        PFRelease(Original);
+        PFRelease(Wmi);
+        Remaining := Deadline - PFNow;
+        if Remaining > 250 then Remaining := 250;
+        if Remaining > 0 then PFPause(Remaining);
+      end;
+    end;
+    if (not Collected) or (PFNow >= Deadline) then
+    begin
+      Error := 'app-exit-observation-timeout:attempts=' + IntToStr(ObservationFailures) +
+        ',last=' + LastObservationError;
+      Exit;
+    end;
     if RequestExit and ((GetArrayLength(Original) > 0) or (GetArrayLength(Wmi) > 0)) then
       if not PFRequestClose(Exe, Error) then Exit;
     PFRelease(Wmi);
@@ -560,21 +641,47 @@ begin
     repeat
       PFRelease(Native);
       PFRelease(Wmi);
-      if not PFCollect(Exe, Session, Deadline, Native, Wmi, Error) then Exit;
-      if PFHandlesExited(Original, Error) and
-        (GetArrayLength(Native) = 0) and (GetArrayLength(Wmi) = 0) then
-        EmptyCount := EmptyCount + 1
-      else EmptyCount := 0;
-      if Error <> '' then Exit;
+      Error := '';
+      Collected := False;
+      if PFNow < Deadline then Collected := PFCollect(Exe, Session, Deadline, Native, Wmi, Error);
+      if Collected then
+      begin
+        HandlesExited := PFHandlesExited(Original, Error);
+        if Error <> '' then Collected := False
+        else if HandlesExited and (GetArrayLength(Native) = 0) and (GetArrayLength(Wmi) = 0) then
+          EmptyCount := EmptyCount + 1
+        else EmptyCount := 0;
+      end;
+      if not Collected then
+      begin
+        EmptyCount := 0;
+        if not PFRetryableObservation(Error) then Exit;
+        if Error <> '' then
+        begin
+          ObservationFailures := ObservationFailures + 1;
+          if (ObservationFailures = 1) or (Error <> LastObservationError) then
+            Log('App exit observation incomplete; retrying: ' + Error);
+          LastObservationError := Copy(Error, 1, 240);
+        end;
+        { Do not retain incomplete scans, or treat their empty/partial lists as
+          proof. The original validated process handles remain pinned. }
+        PFRelease(Native);
+        PFRelease(Wmi);
+      end;
       { Two separate complete observations also detect an immediate relaunch. }
-      if EmptyCount >= 2 then begin Result := True; Exit; end;
+      if (EmptyCount >= 2) and (PFNow < Deadline) then
+      begin Result := True; Error := ''; Exit; end;
       if PFNow >= Deadline then
       begin
-        Error := 'app-still-present:toolhelp=' + IntToStr(GetArrayLength(Native)) +
+        if not Collected then Error := 'app-exit-observation-timeout:attempts=' +
+          IntToStr(ObservationFailures) + ',last=' + LastObservationError
+        else Error := 'app-still-present:toolhelp=' + IntToStr(GetArrayLength(Native)) +
           ',wmi=' + IntToStr(GetArrayLength(Wmi));
         Exit;
       end;
-      PFPause(250);
+      Remaining := Deadline - PFNow;
+      if Remaining > 250 then Remaining := 250;
+      if Remaining > 0 then PFPause(Remaining);
     until False;
   finally
     PFRelease(Wmi);
