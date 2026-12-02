@@ -51,6 +51,8 @@ public sealed class UiSettingsService
 {
     private readonly JsonFileStore<UiSettings> _store;
     private readonly Timer _saveTimer;
+    private readonly object _lifetime = new();
+    private Task<bool>? _stopTask;
 
     public UiSettingsService(string? filePath = null)
     {
@@ -69,14 +71,40 @@ public sealed class UiSettingsService
 
     public void Update(Action<UiSettings> change)
     {
-        change(Current);
-        _saveTimer.Change(500, Timeout.Infinite);
+        lock (_lifetime)
+        {
+            if (_stopTask != null) throw new ObjectDisposedException(nameof(UiSettingsService));
+            change(Current);
+            _saveTimer.Change(500, Timeout.Infinite);
+        }
         Changed?.Invoke();
     }
 
     public void Flush()
     {
-        _saveTimer.Change(Timeout.Infinite, Timeout.Infinite);
-        _store.Save(Current);
+        lock (_lifetime)
+        {
+            if (_stopTask != null) return;
+            _saveTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            _store.Save(Current);
+        }
+    }
+
+    /// <summary>Capture the final UI values on their owner thread, then stop callbacks and save off the dispatcher.</summary>
+    internal Task<bool> StopAndFlushAsync()
+    {
+        lock (_lifetime)
+        {
+            if (_stopTask != null) return _stopTask;
+            _saveTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            var snapshot = System.Text.Json.JsonSerializer.Deserialize<UiSettings>(
+                System.Text.Json.JsonSerializer.Serialize(Current, Json.Compact), Json.Compact)!;
+            _stopTask = Task.Run(async () =>
+            {
+                await _saveTimer.DisposeAsync().ConfigureAwait(false);
+                return _store.Save(snapshot);
+            });
+            return _stopTask;
+        }
     }
 }

@@ -267,13 +267,22 @@ public partial class MainWindow : Window
 
     public void CloseForExit()
     {
+        if (_closingForExit) return;
         _closingForExit = true;
-        SaveBounds();
-        _hotkeys?.Dispose();
-        _lcdPreview.Dispose();
-        _gameOverlay?.Dispose();
-        _miniWidget?.CloseForExit();
-        Close();
+        var failures = new List<Exception>();
+        Attempt(SaveBounds);
+        Attempt(() => _hotkeys?.Dispose());
+        Attempt(_lcdPreview.Dispose);
+        Attempt(() => _gameOverlay?.Dispose());
+        Attempt(() => _miniWidget?.CloseForExit());
+        Attempt(Close);
+        if (failures.Count != 0) throw new AggregateException("Falhas ao liberar a janela.", failures);
+
+        void Attempt(Action cleanup)
+        {
+            try { cleanup(); }
+            catch (Exception failure) { failures.Add(failure); }
+        }
     }
 
     private void MinimizeButton_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;

@@ -81,6 +81,10 @@ jobs:
       - name: Executar testes
         run: dotnet test tests/LinkFlow.Tests --configuration Release
 
+      - name: Testar pré-flight isolado do instalador
+        shell: pwsh
+        run: ./scripts/Test-InstallerPreflight.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'LinkFlow-preflight-fixture')
+
       - name: Preparar assinatura oficial
         if: steps.prepare.outputs.distribution == 'Official'
         shell: pwsh

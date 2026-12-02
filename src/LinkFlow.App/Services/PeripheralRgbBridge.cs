@@ -15,9 +15,16 @@ public sealed class PeripheralRgbBridge : IDisposable
     private readonly TaskCompletionSource _workerStopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Action<string> _info;
     private readonly Action<string> _warn;
+    private readonly Action<Exception>? _exceptionSink;
     private readonly AutoResetEvent _wake = new(false);
     private readonly object _lifetime = new();
     private readonly Thread _thread;
+    private readonly List<PeripheralRgbShutdownFailure> _shutdownFailures = [];
+    private readonly long _createdTimestamp = Stopwatch.GetTimestamp();
+    private Task _cancellationCallbacks = Task.CompletedTask;
+    private Task _diagnosticStop = Task.CompletedTask;
+    private bool _threadStarted, _nativeReleased;
+    private int _exceptionSinkFailures;
     private PeripheralRgbDiagnosticExporter? _diagnosticExporter;
     private volatile bool _disposed;
     private bool _syncPeripherals;
@@ -27,20 +34,39 @@ public sealed class PeripheralRgbBridge : IDisposable
     private sealed record BridgeStatus(string Text, bool HasIssue);
 
     public PeripheralRgbBridge(IEngineClient engine) : this(engine,
-        token => new LogitechPeripheralRgbBackend(token), Log.Info, Log.Warn) { }
+        token => new LogitechPeripheralRgbBackend(token), Log.Info, Log.Warn,
+        error => Log.Error("Periféricos Logitech: falha no encerramento.", error)) { }
 
     internal PeripheralRgbBridge(IEngineClient engine, Func<CancellationToken, IPeripheralRgbBackend> backendFactory,
-        Action<string>? info = null, Action<string>? warn = null)
+        Action<string>? info = null, Action<string>? warn = null, Action<Exception>? exceptionSink = null)
     {
         _engine = engine;
-        _device = backendFactory(_shutdown.Token);
+        try { _device = backendFactory(_shutdown.Token) ?? throw new InvalidOperationException("Peripheral backend is missing."); }
+        catch { _wake.Dispose(); _shutdown.Dispose(); throw; }
         // Fakes supply no logging sink, so isolated tests never write to the user's live logs.
         _info = info ?? (_ => { });
         _warn = warn ?? (_ => { });
-        _syncPeripherals = engine.Config.Rgb.SyncPeripherals;
-        _engine.AnyConfigChanged += OnConfigChanged;
+        _exceptionSink = exceptionSink;
         _thread = new Thread(Run) { IsBackground = true, Name = "LinkFlow Logitech", Priority = ThreadPriority.BelowNormal };
-        _thread.Start();
+        Completion = ObserveTerminationAsync();
+        try
+        {
+            _syncPeripherals = engine.Config.Rgb.SyncPeripherals;
+            _engine.AnyConfigChanged += OnConfigChanged;
+            _threadStarted = true;
+            _thread.Start();
+        }
+        catch (Exception error)
+        {
+            _threadStarted = false;
+            RecordShutdownFailure("worker.start", error);
+            RequestStop();
+            TryCleanup("config.unsubscribe", () => _engine.AnyConfigChanged -= OnConfigChanged);
+            DisposeBackend(); // No worker/native invocation ever started.
+            TryCleanup("wake.dispose", _wake.Dispose);
+            _workerStopped.TrySetResult();
+            throw;
+        }
     }
 
     public string Status => _status.Text;
@@ -51,6 +77,45 @@ public sealed class PeripheralRgbBridge : IDisposable
         Volatile.Read(ref _diagnosticExporter)?.Status ?? new();
     internal Task WorkerCompletion => _workerStopped.Task;
     internal Task DiagnosticWriterCompletion => Volatile.Read(ref _diagnosticExporter)?.Completion ?? Task.CompletedTask;
+    public Task<PeripheralRgbCompletionResult> Completion { get; }
+
+    /// <summary>
+    /// Stops future work and asynchronously signals cancellation. Only the owner thread disposes the SDK,
+    /// after any authorized native call returns. This method never joins that thread or invokes the SDK.
+    /// </summary>
+    public void RequestStop()
+    {
+        lock (_lifetime)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            try { _cancellationCallbacks = _shutdown.CancelAsync(); }
+            catch (Exception error) { _cancellationCallbacks = Task.FromException(error); }
+            // Observe a fault even if an uncooperative native call keeps terminal completion pending.
+            _ = _cancellationCallbacks.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            var exporter = _diagnosticExporter;
+            if (exporter != null) _diagnosticStop = StopDiagnosticWriterAsync(exporter);
+            _wake.Set();
+        }
+    }
+
+    public async Task<PeripheralRgbStopResult> StopAsync(TimeSpan budget, CancellationToken cancellationToken = default)
+    {
+        if (budget != Timeout.InfiniteTimeSpan && (budget < TimeSpan.Zero || budget > TimeSpan.FromMinutes(1)))
+            throw new ArgumentOutOfRangeException(nameof(budget));
+        long started = Stopwatch.GetTimestamp();
+        RequestStop();
+        try
+        {
+            var result = await Completion.WaitAsync(budget, cancellationToken).ConfigureAwait(false);
+            return new(result.Succeeded ? PeripheralRgbStopState.Completed : PeripheralRgbStopState.Failed,
+                Stopwatch.GetElapsedTime(started), result);
+        }
+        catch (TimeoutException) { return new(PeripheralRgbStopState.TimedOut, Stopwatch.GetElapsedTime(started), null); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        { return new(PeripheralRgbStopState.WaitCanceled, Stopwatch.GetElapsedTime(started), null); }
+    }
 
     /// <summary>Opt-in current-state export. One independent worker, at most once per second; no SDK access.</summary>
     public void StartDiagnostics(string path)
@@ -90,6 +155,7 @@ public sealed class PeripheralRgbBridge : IDisposable
 
     private (byte R, byte G, byte B, byte Brightness)? ReadColor(RgbFrameClock clock, int interval)
     {
+        if (_disposed) return null;
         var config = _engine.Config;
         var rgb = config.Rgb;
         long frame = clock.FrameTime(RgbEffects.Now, interval);
@@ -115,6 +181,7 @@ public sealed class PeripheralRgbBridge : IDisposable
 
     private void InitializeBackend(ControlConfig config)
     {
+        if (_disposed) return;
         var operation = _diagnostics.Begin(PeripheralRgbOperationKind.Initialize, config);
         bool success = false;
         Exception? failure = null;
@@ -130,6 +197,7 @@ public sealed class PeripheralRgbBridge : IDisposable
 
     private bool SetBackendColor(ControlConfig config, (byte R, byte G, byte B, byte Brightness) color)
     {
+        if (_disposed) return false;
         var operation = _diagnostics.Begin(PeripheralRgbOperationKind.SetColor, config);
         bool success = false;
         Exception? failure = null;
@@ -144,6 +212,7 @@ public sealed class PeripheralRgbBridge : IDisposable
 
     private (byte R, byte G, byte B, byte Brightness)? ResendBackend(ControlConfig config, RgbFrameClock clock, int interval)
     {
+        if (_disposed) return null;
         var operation = _diagnostics.Begin(PeripheralRgbOperationKind.Resend, config);
         (byte R, byte G, byte B, byte Brightness)? color = null;
         Exception? failure = null;
@@ -214,12 +283,13 @@ public sealed class PeripheralRgbBridge : IDisposable
                         {
                             applied = null;
                             applied = ResendBackend(config, rgbClock, interval);
+                            if (_disposed) continue;
                             if (applied != null)
                             {
                                 nextAttempt = 0;
                                 nextReapply = Environment.TickCount64 + RetryDelayMs;
                                 SetStatus(Strings.Lit_IluminacaoReenviadaPeloHUB);
-                                _info("RGB Logitech: G HUB aceitou o reenvio.");
+                                WriteLog(_info, "RGB Logitech: G HUB aceitou o reenvio.");
                             }
                             else if (_engine.Config.Rgb.SyncPeripherals && !_disposed)
                             {
@@ -237,6 +307,7 @@ public sealed class PeripheralRgbBridge : IDisposable
                         if (!resend && Environment.TickCount64 >= nextAttempt)
                         {
                             if (!_device.IsAvailable) InitializeBackend(config);
+                            if (_disposed) continue;
                             bool available = _device.IsAvailable;
                             _diagnostics.ObserveAvailability(available);
                             if (!available)
@@ -262,7 +333,7 @@ public sealed class PeripheralRgbBridge : IDisposable
                                     if (SetBackendColor(config, color))
                                     {
                                         writeTime = Stopwatch.GetElapsedTime(started);
-                                        if (applied == null) _info("RGB Logitech: G HUB aceitou a iluminação.");
+                                        if (applied == null) WriteLog(_info, "RGB Logitech: G HUB aceitou a iluminação.");
                                         applied = color;
                                         nextReapply = Environment.TickCount64 + RetryDelayMs;
                                         SetStatus(Strings.Lit_UltimoEnvioAceitoPelo);
@@ -290,44 +361,91 @@ public sealed class PeripheralRgbBridge : IDisposable
                     nextAttempt = Environment.TickCount64 + RetryDelayMs;
                     wait = TimeSpan.FromMilliseconds(RetryDelayMs);
                     _diagnostics.LoopFailed(ex);
-                    _warn($"Periféricos Logitech: {ex.Message}");
+                    WriteLog(_warn, $"Periféricos Logitech: {ex.Message}");
                     SetStatus(Strings.Lit_SincronizacaoLIGHTSYNCEncontrouErro, hasIssue: true);
                 }
 
                 // Para cores estáticas, consolida os eventos rápidos do seletor de cor.
                 if (!_disposed && _wake.WaitOne(wait) && !animated && !_disposed && Volatile.Read(ref _resendRequested) == 0)
-                    Thread.Sleep(100);
+                    _shutdown.Token.WaitHandle.WaitOne(100);
             }
         }
+        catch (Exception error) { RecordShutdownFailure("worker.run", error); }
         finally
         {
-            _engine.AnyConfigChanged -= OnConfigChanged;
-            lock (_lifetime)
-            {
-                _disposed = true;
-                _diagnosticExporter?.Dispose();
-                _wake.Dispose();
-            }
-            try { _device.Dispose(); }
-            finally
-            {
-                _diagnostics.Stopped();
-                _shutdown.Dispose();
-                _workerStopped.TrySetResult();
-            }
+            RequestStop();
+            TryCleanup("config.unsubscribe", () => _engine.AnyConfigChanged -= OnConfigChanged);
+            DisposeBackend();
+            TryCleanup("diagnostics.stopped", _diagnostics.Stopped);
+            // RequestStop already fenced every future Set; no callback/logging is run under the lifetime lock.
+            TryCleanup("wake.dispose", _wake.Dispose);
+            _workerStopped.TrySetResult();
         }
     }
 
-    public void Dispose()
+    /// <summary>Compatibility stop request. Await StopAsync or Completion to attest actual cleanup.</summary>
+    public void Dispose() => RequestStop();
+
+    private async Task<PeripheralRgbCompletionResult> ObserveTerminationAsync()
     {
-        lock (_lifetime)
+        bool workerExited = false, callbacksCompleted = false, diagnosticsStopped = false;
+        await _workerStopped.Task.ConfigureAwait(false);
+        try
         {
-            if (_disposed) return;
-            _disposed = true;
-            _diagnosticExporter?.Dispose();
-            _shutdown.Cancel();
-            _wake.Set();
+            if (_threadStarted) { _thread.Join(); workerExited = true; }
+            else workerExited = true; // Start failure: no native worker exists; failure remains in the result.
         }
-        if (Thread.CurrentThread != _thread) _thread.Join(500);
+        catch (Exception error) { RecordShutdownFailure("worker.join", error); }
+        Task callbacks, diagnosticStop;
+        lock (_lifetime) { callbacks = _cancellationCallbacks; diagnosticStop = _diagnosticStop; }
+        try { await callbacks.ConfigureAwait(false); callbacksCompleted = true; }
+        catch (Exception error) { RecordShutdownFailure("cancellation.callbacks", error); }
+        try { await diagnosticStop.ConfigureAwait(false); diagnosticsStopped = true; }
+        catch (Exception error) { RecordShutdownFailure("diagnostic-writer.stop", error); }
+        TryCleanup("cancellation.dispose", _shutdown.Dispose);
+        PeripheralRgbShutdownFailure[] failures;
+        lock (_lifetime) failures = _shutdownFailures.ToArray();
+        return new(workerExited, _nativeReleased, diagnosticsStopped, callbacksCompleted,
+            Stopwatch.GetElapsedTime(_createdTimestamp), Array.AsReadOnly(failures), Volatile.Read(ref _exceptionSinkFailures));
+    }
+
+    private static async Task StopDiagnosticWriterAsync(PeripheralRgbDiagnosticExporter exporter)
+    {
+        // This is explicitly the background file writer, never a WPF-owned object.
+        await Task.Run(exporter.Dispose).ConfigureAwait(false);
+        await exporter.Completion.ConfigureAwait(false);
+    }
+
+    private void DisposeBackend()
+    {
+        try
+        {
+            _device.Dispose();
+            if (_device.DiagnosticText?.Code == EngineTexts.GHubCleanupFailed)
+                throw new InvalidOperationException("Logitech SDK cleanup is quarantined; native release was not confirmed.");
+            _nativeReleased = true;
+        }
+        catch (Exception error) { RecordShutdownFailure("backend.dispose", error); }
+    }
+
+    private void TryCleanup(string stage, Action cleanup)
+    {
+        try { cleanup(); }
+        catch (Exception error) { RecordShutdownFailure(stage, error); }
+    }
+
+    private void WriteLog(Action<string> sink, string text)
+    {
+        try { sink(text); }
+        catch (Exception error) { RecordShutdownFailure("log.write", error); }
+    }
+
+    private void RecordShutdownFailure(string stage, Exception error)
+    {
+        string detail = error.GetType().Name + ": " + error.Message;
+        if (detail.Length > 1024) detail = detail[..1024];
+        lock (_lifetime) if (_shutdownFailures.Count < 16) _shutdownFailures.Add(new(stage, detail));
+        try { _exceptionSink?.Invoke(error); }
+        catch (Exception) { Interlocked.Increment(ref _exceptionSinkFailures); }
     }
 }

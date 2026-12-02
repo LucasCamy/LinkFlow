@@ -43,6 +43,13 @@ public sealed class StartupOptions
 
     /// <summary>Espera este processo encerrar antes de iniciar (troca de modo / elevação).</summary>
     public int? WaitPid { get; private set; }
+    internal bool WaitPidRequested { get; private set; }
+    internal long? WaitStartFileTime { get; private set; }
+    internal bool InvalidWaitIdentity { get; private set; }
+
+    /// <summary>Short-lived helper; never initializes UI ownership, an engine or a native SDK.</summary>
+    internal bool ExitGuardianRequested { get; private set; }
+    internal AppExitGuardianTarget? ExitGuardian { get; private set; }
 
     /// <summary>Após o comando de serviço, reabre a interface como usuário comum.</summary>
     public bool LaunchUi { get; private set; }
@@ -61,7 +68,22 @@ public sealed class StartupOptions
                     o.StartInTray = true;
                     break;
                 case "--wait-pid":
-                    o.WaitPid = int.TryParse(Next(), out var pid) ? pid : null;
+                    o.WaitPidRequested = true;
+                    o.WaitPid = int.TryParse(Next(), NumberStyles.None, CultureInfo.InvariantCulture, out var pid) && pid > 0 ? pid : null;
+                    if (o.WaitPid == null) o.InvalidWaitIdentity = true;
+                    break;
+                case "--wait-start-filetime":
+                    var waitBirth = Next();
+                    if (TryFileTime(waitBirth, out long waitFileTime)) o.WaitStartFileTime = waitFileTime;
+                    else o.InvalidWaitIdentity = true;
+                    break;
+                case "--exit-guardian":
+                    o.ExitGuardianRequested = true;
+                    var parentPid = Next();
+                    var parentBirth = Next();
+                    if (int.TryParse(parentPid, NumberStyles.None, CultureInfo.InvariantCulture, out int guardianPid) && guardianPid > 0 &&
+                        TryFileTime(parentBirth, out long guardianFileTime))
+                        o.ExitGuardian = new(guardianPid, guardianFileTime);
                     break;
                 case "--launch-ui":
                     o.LaunchUi = true;
@@ -126,6 +148,22 @@ public sealed class StartupOptions
         }
 
         if (Environment.GetEnvironmentVariable("LINKFLOW_SIMULATE") == "1") o.Simulate = true;
+        if (o.WaitStartFileTime != null && !o.WaitPidRequested) o.InvalidWaitIdentity = true;
+        if (o.ExitGuardianRequested && (o.ExitRunning || o.WaitPidRequested || o.ServiceCommand != null || o.InstallDriverRequested || o.ScreenshotPath != null))
+            o.ExitGuardian = null;
+        if (o.ExitGuardianRequested && !(args.Length is 3 or 4 && args[0].Equals("--exit-guardian", StringComparison.OrdinalIgnoreCase) &&
+            (args.Length == 3 || args[3].Equals("--simulate", StringComparison.OrdinalIgnoreCase))))
+            o.ExitGuardian = null;
         return o;
+    }
+
+    private static bool TryFileTime(string? value, out long fileTime)
+    {
+        fileTime = 0;
+        if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long parsed) || parsed <= 0) return false;
+        try { _ = DateTimeOffset.FromFileTime(parsed); }
+        catch (ArgumentOutOfRangeException) { return false; }
+        fileTime = parsed;
+        return true;
     }
 }
