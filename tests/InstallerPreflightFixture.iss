@@ -70,6 +70,12 @@ begin
   PFTestHandlesExitAt := 1000000;
   PFTestHandlesExited := False;
   PFTestCollectError := '';
+  PFTestNativeErrorBeforeUntil := 0;
+  PFTestNativeErrorAfterFrom := 0;
+  PFTestNativeErrorAfterUntil := 0;
+  PFTestNativeObservationFailures := 0;
+  PFTestNativeErrorHandle := 777;
+  PFTestReleasedErrorHandles := 0;
   PFTestSignalSucceeds := True;
   PFTestSignalled := False;
   PFTestSignalCount := 0;
@@ -233,6 +239,55 @@ begin
       FixtureAssert(not StopInstalledService, 'Service appearing after preflight was controlled.');
       FixtureAssert(RestoreOriginalService and (PFTestServiceStarts = 0), 'Absent original service was started.');
     end;
+    20: begin
+      FixtureSeed(PFTestNative, 123, FixtureSession, 1000000, True);
+      FixtureSeed(PFTestWmi, 123, FixtureSession, 1000000, False);
+      PFTestDisappearAt := 0;
+      PFTestHandlesExitAt := 0;
+      PFTestNativeErrorAfterUntil := 500;
+      FixtureAssert(PFEnsureAppExited('C:\fixture\LinkFlow.App.exe', True, 3000, Error), Error);
+      FixtureAssert((PFTestNow >= 750) and (PFTestSignalCount = 1), 'Transient observation failed or resent exit.');
+      FixtureAssert((PFTestNativeObservationFailures > 0) and
+        (PFTestReleasedErrorHandles = PFTestNativeObservationFailures), 'Partial failed-scan handles were retained.');
+    end;
+    21: begin
+      PFTestNativeErrorBeforeUntil := 500; { after a racing initial read, both providers prove absence }
+      FixtureAssert(PFEnsureAppExited('C:\fixture\LinkFlow.App.exe', True, 3000, Error), Error);
+      FixtureAssert((PFTestNow >= 750) and (PFTestSignalCount = 0), 'Unvalidated initial identity caused a signal or early success.');
+      FixtureAssert(PFTestReleasedErrorHandles = PFTestNativeObservationFailures, 'Initial partial handles were retained.');
+    end;
+    22: begin
+      FixtureAssert(CaptureOriginalService(PFTestServiceImage, Error), Error);
+      PFTestNativeErrorBeforeUntil := 1000000;
+      FixtureAssert(not PFEnsureAppExited('C:\fixture\LinkFlow.App.exe', True, 1000, Error), 'Persistent initial observation error accepted.');
+      FixtureAssert((PFTestNow = 1000) and (PFTestSignalCount = 0), 'Initial retries extended deadline or signalled an unknown target.');
+      FixtureAssert((Pos('process-image:123:31', Error) > 0) and
+        (PFTestReleasedErrorHandles = PFTestNativeObservationFailures), 'Final error/partial-handle cleanup was lost.');
+      FixtureAssert((PFTestServiceStops = 0) and (PFTestServiceStarts = 0), 'Persistent observation error changed SCM.');
+    end;
+    23: begin
+      FixtureAssert(CaptureOriginalService(PFTestServiceImage, Error), Error);
+      FixtureSeed(PFTestNative, 123, FixtureSession, 1000000, True);
+      FixtureSeed(PFTestWmi, 123, FixtureSession, 1000000, False);
+      PFTestDisappearAt := 0;
+      PFTestHandlesExitAt := 0;
+      PFTestNativeErrorAfterUntil := 1000000;
+      FixtureAssert(not PFEnsureAppExited('C:\fixture\LinkFlow.App.exe', True, 1000, Error), 'Persistent post-exit error accepted as absence.');
+      FixtureAssert((PFTestNow = 1000) and (PFTestSignalCount = 1), 'Post-exit retries extended deadline or resent exit.');
+      FixtureAssert((Pos('process-image:123:31', Error) > 0) and
+        (PFTestReleasedErrorHandles = PFTestNativeObservationFailures), 'Post-exit error/partial cleanup was lost.');
+      FixtureAssert((PFTestServiceStops = 0) and (PFTestServiceStarts = 0), 'Post-exit observation error changed SCM.');
+    end;
+    24: begin
+      FixtureSeed(PFTestNative, 123, FixtureSession, 1000000, True);
+      PFTestDisappearAt := 0;
+      PFTestHandlesExitAt := 0;
+      PFTestNativeErrorAfterFrom := 250;
+      PFTestNativeErrorAfterUntil := 500;
+      FixtureAssert(PFEnsureAppExited('C:\fixture\LinkFlow.App.exe', True, 3000, Error), Error);
+      FixtureAssert((PFTestNow >= 750) and (PFTestNativeObservationFailures > 0), 'Error between empty observations did not reset the streak.');
+      FixtureAssert(PFTestSignalCount = 1, 'Observation recovery resent exit.');
+    end;
   end;
 end;
 
@@ -282,36 +337,54 @@ begin
   end;
 end;
 
-procedure FixtureNativeCase;
+procedure FixtureNativeCase(Hold, Iteration: Integer);
 var
-  Source, Path, Ready, EventName, Error, ParentDirectory: String;
+  Source, Path, Ready, EventName, Error, ParentDirectory, Nonce, Parameters, ReadyText: String;
+  ReadyJson: AnsiString;
   Code, I: Integer;
   CopyError: DWORD;
+  ProcessMachine, NativeMachine: Word;
   EventHandle, Mutex: THandle;
   Started: Int64;
   Children: TPFProcesses;
-  Complete: Boolean;
+  Complete, ExternalChild: Boolean;
 begin
   FixtureReset;
   PFTestMode := False;
   PFWmi := nil;
   FixtureAssert(PFConnectWmi(Error), Error); { connect before starting the bounded own child }
-  Source := ExpandConstant('{srcexe}');
-  Path := ExpandConstant('{tmp}\LinkFlow.PreflightChild-') + IntToStr(PFGetCurrentProcessId) + '.exe';
-  ParentDirectory := ExtractFileDir(Path);
-  Ready := ChangeFileExt(Path, '.ready');
-  EventName := 'Local\LinkFlow.PreflightFixture.' + IntToStr(PFGetCurrentProcessId) + '.' + IntToStr(PFGetTickCount64);
-  Log('Own fixture copy: source=' + Source + '; destination=' + Path);
+  Nonce := IntToStr(PFGetCurrentProcessId) + '-' + IntToStr(PFGetTickCount64) + '-' + IntToStr(Iteration);
+  Source := ExpandConstant('{param:NATIVECHILD|}');
+  ExternalChild := Source <> '';
+  if ExternalChild then
+  begin
+    Source := PFPath(Source);
+    Path := Source;
+    Ready := ExpandConstant('{tmp}\LinkFlow.PreflightReady-') + Nonce + '.ready';
+  end
+  else
+  begin
+    Source := ExpandConstant('{srcexe}');
+    Path := ExpandConstant('{tmp}\LinkFlow.PreflightChild-') + Nonce + '.exe';
+    Ready := ChangeFileExt(Path, '.ready');
+  end;
+  ParentDirectory := ExtractFileDir(Ready);
+  EventName := 'Local\LinkFlow.PreflightFixture.' + Nonce;
+  Log('Own fixture child: source=' + Source + '; image=' + Path + '; ready=' + Ready);
   FixtureAssert(FileExists(Source), 'Own fixture source does not exist: ' + Source);
   FixtureAssert(ForceDirectories(ParentDirectory) and DirExists(ParentDirectory),
     'Could not prepare own fixture directory: ' + ParentDirectory);
-  FixtureAssert(not FileExists(Path) and not FileExists(Ready), 'Fixture target already exists.');
+  FixtureAssert(not FileExists(Ready), 'Fixture ready target already exists.');
   { Direct CopyFileW preserves its error code; no overwrite/lock-bypassing fallback. }
-  if not FixtureCopyFile(Source, Path, True) then
+  if not ExternalChild then
   begin
-    CopyError := PFGetLastError;
-    RaiseException('Could not copy own fixture image: win32=' + IntToStr(CopyError) +
-      '; source=' + Source + '; destination=' + Path);
+    FixtureAssert(not FileExists(Path), 'Fixture image target already exists.');
+    if not FixtureCopyFile(Source, Path, True) then
+    begin
+      CopyError := PFGetLastError;
+      RaiseException('Could not copy own fixture image: win32=' + IntToStr(CopyError) +
+        '; source=' + Source + '; destination=' + Path);
+    end;
   end;
   EventHandle := FixtureCreateEvent(0, True, False, EventName);
   FixtureAssert(EventHandle <> 0, 'Could not create own fixture event.');
@@ -319,13 +392,34 @@ begin
   Mutex := 0;
   Complete := False;
   try
-    FixtureAssert(Exec(Path, '/VERYSILENT /SUPPRESSMSGBOXES /PREFLIGHTCHILD=' + EventName + ' /HOLD=1200',
+    FixtureAssert(PFNative(Path, Children, Error), Error);
+    FixtureAssert(GetArrayLength(Children) = 0, 'Native helper image is already running; refusing to adopt it.');
+    if ExternalChild then Parameters := '--preflight-child "' + EventName + '" "' + Ready + '" ' + IntToStr(Hold)
+    else Parameters := '/VERYSILENT /SUPPRESSMSGBOXES /PREFLIGHTCHILD=' + EventName + ' /HOLD=' + IntToStr(Hold);
+    FixtureAssert(Exec(Path, Parameters,
       ExtractFileDir(Path), SW_HIDE, ewNoWait, Code), 'Could not start fixture child.');
     Started := PFGetTickCount64;
     while not FileExists(Ready) and (PFGetTickCount64 - Started < 5000) do Sleep(25);
     FixtureAssert(FileExists(Ready), 'Own child did not become ready.');
     FixtureAssert(PFNative(Path, Children, Error), Error);
     FixtureAssert(GetArrayLength(Children) > 0, 'Toolhelp did not capture the own child image.');
+    if ExternalChild then
+    begin
+      FixtureAssert(LoadStringFromFile(Ready, ReadyJson), 'Native child ready record could not be read.');
+      ReadyText := ReadyJson;
+      StringChangeEx(ReadyText, ' ', '', True);
+      StringChangeEx(ReadyText, #9, '', True);
+      StringChangeEx(ReadyText, #13, '', True);
+      StringChangeEx(ReadyText, #10, '', True);
+      FixtureAssert(Pos('"is64Bit":true', ReadyText) > 0, 'Native child did not report a 64-bit process.');
+      for I := 0 to GetArrayLength(Children) - 1 do
+      begin
+        FixtureAssert(PFIsWow64Process2(Children[I].Handle, ProcessMachine, NativeMachine),
+          'Could not independently validate own native child architecture.');
+        FixtureAssert((ProcessMachine = $8664) or ((ProcessMachine = 0) and
+          ((NativeMachine = $8664) or (NativeMachine = $AA64))), 'Native helper is not a 64-bit process.');
+      end;
+    end;
     Mutex := FixtureOpenMutex($00100001, False, EventName + '.Mutex');
     FixtureAssert(Mutex <> 0, 'Own child mutex is unavailable.');
     FixtureAssert(PFWaitForSingleObject(Mutex, 0) = PFWaitObject, 'Legacy mutex should already be released.');
@@ -335,7 +429,7 @@ begin
     Started := PFGetTickCount64;
     FixtureAssert(PFEnsureAppExited(Path, True, 5000, Error), Error);
     FixtureAssert(PFTestSignalCount = 1, 'Own child expired without receiving the fixture exit request.');
-    FixtureAssert(PFGetTickCount64 - Started >= 1200, 'Preflight accepted mutex release before process exit.');
+    FixtureAssert(PFGetTickCount64 - Started >= Hold, 'Preflight accepted mutex release before process exit.');
     Complete := True;
   finally
     PFTestNativeExitEvent := 0;
@@ -345,7 +439,11 @@ begin
     PFRelease(Children);
     if Mutex <> 0 then PFCloseHandle(Mutex);
     PFCloseHandle(EventHandle);
-    if Complete then begin DeleteFile(Ready); DeleteFile(Path); end;
+    if Complete then
+    begin
+      if FileExists(Ready) and not DeleteFile(Ready) then Complete := False;
+      if not ExternalChild and FileExists(Path) and not DeleteFile(Path) then Complete := False;
+    end;
   end;
   FixtureAssert(Complete, 'Own child exit/cleanup was not confirmed.');
 end;
@@ -362,15 +460,21 @@ begin
   FixturePassed := 0;
   FixtureFailed := 0;
   FixtureResults := '';
-  for I := 1 to 19 do
+  for I := 1 to 24 do
   begin
     Error := '';
     try FixtureCase(I); except Error := GetExceptionMessage; end;
     FixtureRecord('policy-' + IntToStr(I), Error = '', Error);
   end;
   Error := '';
-  try FixtureNativeCase; except Error := GetExceptionMessage; end;
+  try FixtureNativeCase(1200, 0); except Error := GetExceptionMessage; end;
   FixtureRecord('native-released-mutex-still-live', Error = '', Error);
+  for I := 1 to 3 do
+  begin
+    Error := '';
+    try FixtureNativeCase(0, I); except Error := GetExceptionMessage; end;
+    FixtureRecord('native-rapid-exit-' + IntToStr(I), Error = '', Error);
+  end;
   Json := '{"passed":' + IntToStr(FixturePassed) + ',"failed":' + IntToStr(FixtureFailed) +
     ',"productHardwareOrServiceActions":false,"cases":[' + FixtureResults + ']}';
   Report := ExpandConstant('{param:REPORT|}');

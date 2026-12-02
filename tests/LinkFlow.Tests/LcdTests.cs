@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 namespace LinkFlow.Tests;
 
 /// <summary>Montagem dos quadros do LCD: métricas personalizadas, imagens, GIFs e apresentação de slides.</summary>
+[Collection(AppPathsTestCollection.Name)]
 public sealed class LcdTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "linkflow-lcd-tests-" + Guid.NewGuid().ToString("N")[..8]);

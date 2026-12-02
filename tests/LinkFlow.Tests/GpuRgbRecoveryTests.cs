@@ -142,10 +142,18 @@ public class GpuRgbRecoveryTests
         int hubConnections = hardware.Inner.Hub.ConnectCalls;
         int motherboardInitializations = hardware.Inner.MotherboardRgb.InitializationCalls;
         backend.PersistentColorStatus = -6;
-        EngineFixture.WaitUntil(() => engine.CaptureGpuRgbControlStatus() is
-            { ControlAvailable: false, RecoveryPending: true, RecoveryAttemptCount: >= 3, LastOutputAccepted: false },
-            because: "SDK-6 reproduzido com re-probes crescentes e nenhuma confirmação de saída");
-        var failed = engine.CaptureGpuRgbControlStatus()!;
+        RgbControlStatus? failedSnapshot = null;
+        EngineFixture.WaitUntil(() =>
+        {
+            var status = engine.CaptureGpuRgbControlStatus();
+            // The recovery lane publishes its attempt counter BEFORE invoking Initialize. Wait for
+            // the native provider's completed third re-probe/output too, then assert this same snapshot.
+            if (status is not { Initializing: false, InitializationAttempts: >= 4, ControlAvailable: false,
+                RecoveryPending: true, RecoveryAttemptCount: >= 3, LastOutputAccepted: false }) return false;
+            failedSnapshot = status;
+            return true;
+        }, because: "SDK-6 reproduzido após três re-probes concluídos e nenhuma confirmação de saída");
+        var failed = Assert.IsType<RgbControlStatus>(failedSnapshot);
         Assert.Equal(-6, failed.LastNativeFailure!.Status);
         Assert.NotNull(failed.NextInitializationAttemptUtc);
         Assert.True(failed.TotalNativeFailures >= 4);

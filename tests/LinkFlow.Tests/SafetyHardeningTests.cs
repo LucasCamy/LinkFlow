@@ -194,6 +194,7 @@ public class HubResponseTests
 }
 
 /// <summary>O serviço (SYSTEM) só abre imagens da biblioteca e nunca caminhos de rede.</summary>
+[Collection(AppPathsTestCollection.Name)]
 public sealed class MediaFilesTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "LinkFlow-media-" + Guid.NewGuid().ToString("N"));
