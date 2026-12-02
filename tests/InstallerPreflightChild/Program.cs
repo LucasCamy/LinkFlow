@@ -8,8 +8,12 @@ if (!Environment.Is64BitProcess || !args[1].StartsWith("Local\\LinkFlow.Prefligh
 using var release = EventWaitHandle.OpenExisting(args[1]);
 using var mutex = new Mutex(initiallyOwned: true, args[1] + ".Mutex");
 mutex.ReleaseMutex(); // Deliberately outlives its already released mutex.
-using (var ready = new FileStream(args[2], FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+// Publish the readiness marker only after its full JSON is closed. File existence alone must
+// never expose an empty/partial record to the concurrently polling 32-bit fixture.
+var readyTemporary = args[2] + ".writing";
+using (var ready = new FileStream(readyTemporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
     JsonSerializer.Serialize(ready, new { processId = Environment.ProcessId, is64Bit = Environment.Is64BitProcess, hardwareInitialized = false });
+File.Move(readyTemporary, args[2], overwrite: false);
 if (!release.WaitOne(TimeSpan.FromSeconds(10))) return 1460;
 Thread.Sleep(hold);
 return 0;
