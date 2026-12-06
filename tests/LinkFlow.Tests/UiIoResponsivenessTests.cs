@@ -138,6 +138,21 @@ public sealed class UiIoResponsivenessTests : IDisposable
     }
 
     [Fact]
+    public async Task Reviewed_submission_waits_for_the_authoritative_config_after_its_receipt()
+    {
+        using var client = new UiClient { DeferConfig = true };
+        var next = client.Config.Clone(); next.GlobalPercent = 77;
+        var submitted = ReviewedConfigSubmission.SubmitAsync(client, next, client.Config.Revision, CancellationToken.None);
+        Assert.False(submitted.IsCompleted);
+        Assert.NotEqual(77, client.Config.GlobalPercent);
+        client.PublishConfig();
+        var result = await submitted;
+        Assert.Equal(result.Revision, client.Config.Revision);
+        Assert.Equal(77, client.Config.GlobalPercent);
+        Assert.Equal(0, client.CommandObservers);
+    }
+
+    [Fact]
     public async Task Canceling_an_unacknowledged_import_removes_its_subscription_and_does_not_treat_a_late_ack_as_completion()
     {
         using var client = new UiClient { DeferSubmission = true };
@@ -400,6 +415,8 @@ public sealed class UiIoResponsivenessTests : IDisposable
         public event Action<CommandReceipt>? CommandUpdated { add => _commandUpdated += value; remove => _commandUpdated -= value; }
         internal int CommandObservers => _commandUpdated?.GetInvocationList().Length ?? 0;
         internal bool DeferSubmission { get; set; }
+        internal bool DeferConfig { get; set; }
+        private ControlConfig? _pendingConfig;
         internal EngineCommandRequest? LastRequest { get; private set; }
         internal int ConfigurationMutations { get; private set; }
         public EngineSnapshot? Snapshot => null;
@@ -431,10 +448,19 @@ public sealed class UiIoResponsivenessTests : IDisposable
         {
             var request = LastRequest!;
             bool matches = request.ExpectedRevision == Config.Revision;
-            if (matches) { Config = request.Config!.Clone(); Config.Revision++; }
-            var receipt = new CommandReceipt { Id = request.Id, Kind = request.Kind, Revision = Config.Revision,
+            if (matches)
+            {
+                _pendingConfig = request.Config!.Clone(); _pendingConfig.Revision++;
+                if (!DeferConfig) PublishConfig();
+            }
+            var receipt = new CommandReceipt { Id = request.Id, Kind = request.Kind, Revision = _pendingConfig?.Revision ?? Config.Revision,
                 State = matches ? CommandState.Accepted : CommandState.Conflict, Message = "isolated reviewed request" };
             _operations.Add(receipt); _commandUpdated?.Invoke(receipt);
+        }
+        internal void PublishConfig()
+        {
+            Config = _pendingConfig!; _pendingConfig = null;
+            AnyConfigChanged?.Invoke(Config);
         }
         public void ReplaceConfig(ControlConfig config) { }
         public void Start() { }

@@ -229,6 +229,18 @@ public sealed class TemperatureAssignmentWitnessTests
         Assert.Equal(3, hardware.UpdateCalls);
     }
 
+    [Fact]
+    public void Reading_gpu_rpm_does_not_declare_a_writable_fan_interface()
+    {
+        var gpu = new MemoryHardware(HardwareType.GpuNvidia);
+        gpu.Add("GPU Fan", SensorType.Fan, 1400);
+        using var monitor = new HardwareMonitor(null, gpu);
+        var telemetry = monitor.Read();
+        Assert.Equal(1400, telemetry.GpuFanRpm1);
+        Assert.False(telemetry.GpuFanControlAvailable);
+        Assert.Equal(1, gpu.UpdateCalls);
+    }
+
     private static HardwareMonitor Monitor(MemoryHardware hardware, bool cpu) =>
         cpu ? new HardwareMonitor(hardware, null) : new HardwareMonitor(null, hardware);
 

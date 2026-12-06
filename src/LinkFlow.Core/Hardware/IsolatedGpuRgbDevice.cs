@@ -4,7 +4,7 @@ namespace LinkFlow.Core;
 /// Owns only the RGB worker. Sensors and cooling never enter this process or its serialization lock.
 /// A rejected frame is returned as rejected; recovery is requested by the existing RGB supervisor.
 /// </summary>
-public sealed class IsolatedGpuRgbDevice : IRgbDevice, IRgbControlStatusProvider
+public sealed class IsolatedGpuRgbDevice : IRgbDevice, IRgbControlStatusProvider, IGpuRgbTarget
 {
     private static readonly TimeSpan InitializeTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ColorTimeout = TimeSpan.FromSeconds(2);
@@ -15,6 +15,8 @@ public sealed class IsolatedGpuRgbDevice : IRgbDevice, IRgbControlStatusProvider
     private RgbNativeFailureHistory? _failureHistory;
     private RgbControlStatus _published = new();
     private bool _disposed, _faulted, _hadWorker;
+    private int? _targetBus;
+    public void SelectBus(int? bus) { lock (_gate) _targetBus = bus; }
     private int? _processId;
     private long _generation, _requestId, _restarts, _transportFailures;
     private long _nativeFailures, _outputFailures, _initializations, _consecutiveFailures, _nativeSequence, _sequenceBase, _failureOrdinalBase;
@@ -132,7 +134,7 @@ public sealed class IsolatedGpuRgbDevice : IRgbDevice, IRgbControlStatusProvider
         var request = new GpuRgbWorkerRequest
         {
             Generation = _generation, RequestId = ++_requestId, Operation = operation,
-            R = r, G = g, B = b, Brightness = (byte)Math.Min((int)brightness, 100)
+            R = r, G = g, B = b, Brightness = (byte)Math.Min((int)brightness, 100), TargetBus = _targetBus
         };
         var reply = _session!.Exchange(request, timeout);
         Validate(reply, request);

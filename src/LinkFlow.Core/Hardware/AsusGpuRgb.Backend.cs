@@ -11,6 +11,7 @@ internal interface IAsusGpuRgbBackend : IDisposable
     int EnsureInitialized(out bool nativeInitializationCalled);
     int EnumeratePhysicalGpus(IntPtr[] handles, out int count);
     int GetPciIdentifiers(IntPtr gpu, out uint device, out uint subsystem);
+    int GetBusId(IntPtr gpu, out uint bus) { bus = 0; return -1; }
     int Transfer(IntPtr gpu, bool read, byte command, byte[] data, int count);
 }
 
@@ -100,6 +101,9 @@ public sealed partial class AsusGpuRgb
         public int EnumeratePhysicalGpus(IntPtr[] handles, out int count) => _enumerate!(handles, out count);
         public int GetPciIdentifiers(IntPtr gpu, out uint device, out uint subsystem) =>
             _pci!(gpu, out device, out subsystem, out _, out _);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int BusIdCall(IntPtr gpu, out uint bus);
+        public int GetBusId(IntPtr gpu, out uint bus) => GetFunction<BusIdCall>(0x1BE0B8E5)(gpu, out bus);
 
         public int Transfer(IntPtr gpu, bool read, byte command, byte[] data, int count)
         {

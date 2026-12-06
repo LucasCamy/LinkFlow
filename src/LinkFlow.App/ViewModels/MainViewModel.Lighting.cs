@@ -17,6 +17,11 @@ public partial class MainViewModel
     private string? _gpuLightingConflict;
     private string? _peripheralsLightingConflict;
     private (string Status, bool HasIssue)? _externalPeripherals;
+    private Func<PeripheralRgbDiagnosticSnapshot>? _peripheralCompatibilitySource;
+
+    // Reads the immutable cache of the already owned SDK session, never the native backend.
+    internal PeripheralRgbDiagnosticSnapshot? PeripheralCompatibility => _peripheralCompatibilitySource?.Invoke();
+    internal void SetPeripheralCompatibilitySource(Func<PeripheralRgbDiagnosticSnapshot> source) => _peripheralCompatibilitySource = source;
 
     internal event Action? RgbRefreshRequested;
 

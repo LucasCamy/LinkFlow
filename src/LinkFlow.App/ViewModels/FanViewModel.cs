@@ -27,6 +27,8 @@ public sealed class FanViewModel : ObservableObject
         _owner = owner;
         Key = state.Key;
         Channel = state.Channel;
+        HubId = state.HubId;
+        PhysicalChannel = state.PhysicalChannel;
         DeviceId = state.DeviceId;
         DefaultName = state.DefaultName;
         Model = state.Model;
@@ -36,6 +38,8 @@ public sealed class FanViewModel : ObservableObject
 
     public string Key { get; }
     public int Channel { get; }
+    public string? HubId { get; }
+    public int? PhysicalChannel { get; }
     public string DeviceId { get; }
     public string DefaultName { get; }
     public string Model { get; }
@@ -64,7 +68,7 @@ public sealed class FanViewModel : ObservableObject
     public bool RpmAvailable => _rpmAvailable;
 
     public string ChannelLabel =>
-        string.Format(Strings.Fan_Channel, Channel) + (Group is { Length: > 0 } g ? $" • {g}" : string.Empty) + (IsUnknownModel ? Strings.Fan_UnknownModelSuffix : string.Empty);
+        (HubId is { } hub ? "LINK " + hub[..Math.Min(6, hub.Length)] + " · " : string.Empty) + string.Format(Strings.Fan_Channel, PhysicalChannel ?? Channel) + (Group is { Length: > 0 } g ? $" • {g}" : string.Empty) + (IsUnknownModel ? Strings.Fan_UnknownModelSuffix : string.Empty);
 
     public bool HasCustomName => _customName != null;
     public string NameTooltip => HasCustomName ? string.Format(Strings.Fan_CliqueDuploOuCtrl, DefaultName) : Strings.Fan_CliqueDuploOuCtrl2;

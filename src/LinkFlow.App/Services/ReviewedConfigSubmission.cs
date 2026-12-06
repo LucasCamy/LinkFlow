@@ -1,5 +1,6 @@
 using LinkFlow.Core;
 using LinkFlow.Core.Ipc;
+using System.Diagnostics;
 
 namespace LinkFlow.App.Services;
 
@@ -17,11 +18,19 @@ internal static class ReviewedConfigSubmission
             RequestedAtUtc = now, ExpiresAtUtc = now.AddSeconds(30)
         };
         var accepted = new TaskCompletionSource<CommandReceipt>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var mirrored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var elapsed = Stopwatch.StartNew();
+        var timeout = acknowledgementTimeout ?? TimeSpan.FromSeconds(30);
+        void ObserveConfig(ControlConfig config)
+        {
+            if (client.Config.Revision >= reviewedRevision + 1) mirrored.TrySetResult();
+        }
         void Observe(CommandReceipt receipt)
         {
             if (receipt.Id == request.Id && receipt.State != CommandState.Pending) accepted.TrySetResult(receipt);
         }
         client.CommandUpdated += Observe;
+        client.AnyConfigChanged += ObserveConfig;
         try
         {
             // SubmitCommand deliberately has no rebase baseline: the service must reject a different revision.
@@ -29,7 +38,18 @@ internal static class ReviewedConfigSubmission
             if (id != request.Id) throw new InvalidOperationException("Unexpected import command identity.");
             foreach (var receipt in client.Operations) Observe(receipt);
             CommandReceipt result;
-            try { result = await accepted.Task.WaitAsync(acknowledgementTimeout ?? TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false); }
+            try
+            {
+                result = await accepted.Task.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+                if (result.State is CommandState.Accepted or CommandState.Applied && result.Revision == reviewedRevision + 1)
+                {
+                    ObserveConfig(client.Config);
+                    // Pipe receipts can arrive before the client's authoritative config is updated.
+                    // Undo, preferences and the setup stamp must only follow that update.
+                    await mirrored.Task.WaitAsync(timeout > elapsed.Elapsed ? timeout - elapsed.Elapsed : TimeSpan.Zero,
+                        cancellationToken).ConfigureAwait(false);
+                }
+            }
             catch (TimeoutException ex)
             {
                 throw new InvalidOperationException(OperationalText.Pick(
@@ -41,6 +61,6 @@ internal static class ReviewedConfigSubmission
                     OperationalText.Command(result.State) + " · " + result.Message);
             return result;
         }
-        finally { client.CommandUpdated -= Observe; }
+        finally { client.CommandUpdated -= Observe; client.AnyConfigChanged -= ObserveConfig; }
     }
 }

@@ -61,7 +61,7 @@ public sealed partial class ControlConfig
 
 public static class ConfigurationSchema
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     public static void ValidateAndMigrate(ControlConfig config)
     {

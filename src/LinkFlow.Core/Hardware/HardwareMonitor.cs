@@ -6,7 +6,7 @@ namespace LinkFlow.Core;
 /// Leitura de sensores via LibreHardwareMonitor. <see cref="Open"/> é lento (carrega driver),
 /// por isso é chamado pelo engine numa thread de fundo e nunca no construtor.
 /// </summary>
-public sealed class HardwareMonitor : ISensorSource
+public sealed class HardwareMonitor : ISensorSource, IGpuSelectionSource
 {
     private readonly object _lock = new();
     private Computer? _computer;
@@ -15,14 +15,22 @@ public sealed class HardwareMonitor : ISensorSource
     private IHardware? _monitoredGpu;
     private IHardware? _ram;
     private readonly Func<ISensor, bool> _supportsTemperatureWitness;
+    private IHardware[] _gpus = [];
+    private string? _requestedGpu;
+    private bool _selectionSet;
+    private bool _selectionFailed;
+    public IReadOnlyList<GpuChoice> GpuChoices { get; private set; } = [];
+    public string? ActiveGpuId => _selectionFailed || _monitoredGpu == null ? null : GpuIdentity.For(_monitoredGpu);
 
     public HardwareMonitor() => _supportsTemperatureWitness = TemperatureAssignmentWitness.SupportsKnownSensor;
 
     // In-memory provider seam. Tests never create/open a Computer or call a hardware SDK.
-    internal HardwareMonitor(IHardware? cpu, IHardware? gpu, Func<ISensor, bool>? supportsTemperatureWitness = null)
+    internal HardwareMonitor(IHardware? cpu, IHardware? gpu, Func<ISensor, bool>? supportsTemperatureWitness = null, IHardware[]? gpus = null)
     {
         _cpu = cpu;
         _discreteGpu = _monitoredGpu = gpu;
+        _gpus = gpus ?? (gpu == null ? [] : [gpu]);
+        PublishGpuChoices();
         _supportsTemperatureWitness = supportsTemperatureWitness ?? TemperatureAssignmentWitness.SupportsKnownSensor;
         IsOpen = true;
     }
@@ -60,6 +68,9 @@ public sealed class HardwareMonitor : ISensorSource
                            ?? _computer.Hardware.FirstOrDefault(h => h.HardwareType == HardwareType.GpuAmd && !IsIntegrated(h))
                            ?? _computer.Hardware.FirstOrDefault(h => h.HardwareType == HardwareType.GpuIntel);
             _monitoredGpu = _discreteGpu ?? _computer.Hardware.FirstOrDefault(h => h.HardwareType == HardwareType.GpuAmd);
+            _gpus = _computer.Hardware.Where(h => h.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel).ToArray();
+            PublishGpuChoices();
+            _selectionSet = false;
             _ram = _computer.Hardware.FirstOrDefault(h => h.HardwareType == HardwareType.Memory && h.Name.Contains("Total", StringComparison.OrdinalIgnoreCase))
                    ?? _computer.Hardware.FirstOrDefault(h => h.HardwareType == HardwareType.Memory && !h.Name.Contains("Virtual", StringComparison.OrdinalIgnoreCase));
 
@@ -72,12 +83,20 @@ public sealed class HardwareMonitor : ISensorSource
         h.Name.Contains("Radeon(TM) Graphics", StringComparison.OrdinalIgnoreCase) ||
         h.Name.Equals("AMD Radeon Graphics", StringComparison.OrdinalIgnoreCase);
 
+    private void PublishGpuChoices() => GpuChoices = _gpus.Select(h => new GpuChoice(GpuIdentity.For(h) ?? string.Empty, h.Name, GpuIdentity.For(h) != null))
+        .Where(c => c.Selectable).GroupBy(c => c.Id).Where(g => g.Count() == 1).Select(g => g.First()).ToArray();
+
     public HardwareTelemetry Read()
     {
         var t = new HardwareTelemetry();
         lock (_lock)
         {
             if (!IsOpen) return t;
+            t.GpuChoices = GpuChoices.ToList();
+            t.ActiveGpuId = ActiveGpuId;
+
+            // Managed provider metadata only: discovering this capability must never test a fan write.
+            t.GpuFanControlAvailable = !_selectionFailed && _discreteGpu?.Sensors.Any(s => s.SensorType == SensorType.Control && s.Control != null) == true;
 
             if (_cpu != null)
             {
@@ -117,7 +136,7 @@ public sealed class HardwareMonitor : ISensorSource
                 }
             }
 
-            if (_monitoredGpu is { } gpu)
+            if (!_selectionFailed && _monitoredGpu is { } gpu)
             {
                 t.GpuName = gpu.Name;
                 try
@@ -174,6 +193,24 @@ public sealed class HardwareMonitor : ISensorSource
         }
 
         return t;
+    }
+
+    public bool SelectGpu(string? id)
+    {
+        lock (_lock)
+        {
+            if (_selectionSet && !_selectionFailed && id == _requestedGpu) return id == null || ActiveGpuId == id;
+            IHardware? target = id == null ? _gpus.FirstOrDefault(h => h.HardwareType == HardwareType.GpuNvidia)
+                ?? _gpus.FirstOrDefault(h => h.HardwareType == HardwareType.GpuAmd && !IsIntegrated(h))
+                ?? _gpus.FirstOrDefault(h => h.HardwareType == HardwareType.GpuIntel) ?? _gpus.FirstOrDefault()
+                : _gpus.Where(h => GpuIdentity.For(h) == id).Take(2).ToArray() is { Length: 1 } found ? found[0] : null;
+            if (_monitoredGpu != target && _discreteGpu != null && _discreteGpu.Sensors.Any(s => s.Control != null) && !SetGpuFanAuto())
+            { _selectionFailed = true; return false; }
+            _selectionFailed = false;
+            _requestedGpu = id; _selectionSet = true;
+            _monitoredGpu = target; _discreteGpu = target;
+            return id == null || target != null;
+        }
     }
 
     private bool _storageEnabled;

@@ -61,6 +61,8 @@ public static class GpuRgbWorkerHost
         IRgbDevice? device = null;
         long generation = 0, lastRequestId = 0;
         long? sentFailureTotal = null;
+        int? targetBus = null;
+        bool initialized = false;
         try
         {
             while (!token.IsCancellationRequested)
@@ -79,10 +81,20 @@ public static class GpuRgbWorkerHost
                 bool accepted;
                 if (request.Operation == GpuRgbWorkerProtocol.Initialize)
                 {
+                    if (initialized && targetBus != request.TargetBus)
+                        throw new InvalidDataException("GPU target cannot change within a worker generation.");
+                    targetBus = request.TargetBus;
+                    initialized = true;
+                    if (device is IGpuRgbTarget target) target.SelectBus(request.TargetBus);
+                    else if (request.TargetBus != null) throw new InvalidDataException("Provider cannot select a GPU target.");
                     device.Initialize();
                     accepted = device.IsAvailable;
                 }
-                else accepted = device.SetColor(request.R, request.G, request.B, request.Brightness);
+                else
+                {
+                    if (request.TargetBus != targetBus) throw new InvalidDataException("GPU target does not match the initialized device.");
+                    accepted = device.SetColor(request.R, request.G, request.B, request.Brightness);
+                }
                 var status = device is IRgbControlStatusProvider provider ? provider.ControlStatus : new RgbControlStatus
                 {
                     ControllerName = device.Name, ControlAvailable = device.IsAvailable,

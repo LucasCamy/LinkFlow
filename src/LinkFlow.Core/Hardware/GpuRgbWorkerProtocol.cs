@@ -20,6 +20,7 @@ internal sealed record GpuRgbWorkerRequest
     public byte G { get; init; }
     public byte B { get; init; }
     public byte Brightness { get; init; }
+    public int? TargetBus { get; init; }
 }
 
 internal sealed record GpuRgbWorkerReply

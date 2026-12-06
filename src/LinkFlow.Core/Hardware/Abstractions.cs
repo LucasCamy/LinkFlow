@@ -86,30 +86,32 @@ public interface IHardwareFactory
     IRgbDevice CreatePeripheralsRgb();
 }
 
-public sealed class RealHardwareFactory : IHardwareFactory
+public sealed class RealHardwareFactory : IHardwareFactory, IHardwareAdapterSelectionProvider, IHardwareGpuPreferences
 {
-    private readonly bool _usePeripheralBridge;
-    private readonly Func<IRgbDevice>? _gpuRgbFactory;
+    private readonly HardwareAdapterRegistry _registry;
 
     public RealHardwareFactory(bool usePeripheralBridge = false, Func<IRgbDevice>? gpuRgbFactory = null)
     {
-        _usePeripheralBridge = usePeripheralBridge;
-        _gpuRgbFactory = gpuRgbFactory;
+        _registry = HardwareAdapterRegistry.CreateDefault(System.Diagnostics.Process.GetCurrentProcess().SessionId != 0, usePeripheralBridge, gpuRgbFactory);
     }
 
+    public RealHardwareFactory(HardwareAdapterRegistry registry) => _registry = registry ?? throw new ArgumentNullException(nameof(registry));
+    public IReadOnlyList<HardwareAdapterSelection> AdapterSelections => _registry.AdapterSelections;
+    public void InvalidateDiscovery() => _registry.InvalidateDiscovery();
+    public void SetRgbGpuPreference(string? id) => _registry.SetRgbGpuPreference(id);
+    public IReadOnlyList<GpuChoice> RgbGpuChoices => _registry.RgbGpuChoices;
+
     public bool IsSimulated => false;
-    public IFanHub CreateHub() => new CorsairLinkHub();
-    public ISensorSource CreateSensors() => new HardwareMonitor();
-    public ILcdDisplay CreateLcd() => new CorsairLinkLcd();
-    public IRgbDevice CreateGpuRgb() => _gpuRgbFactory?.Invoke() ?? new AsusGpuRgb();
-    public IRgbDevice CreateMotherboardRgb() => new MsiMotherboardRgb();
-    public IRgbDevice CreateRamRgb() => new CorsairDramRgb();
+    public IFanHub CreateHub() => _registry.CreateHub();
+    public ISensorSource CreateSensors() => _registry.CreateSensors();
+    public ILcdDisplay CreateLcd() => _registry.CreateLcd();
+    public IRgbDevice CreateGpuRgb() => _registry.CreateRgb(HardwareAdapterRole.GpuRgb);
+    public IRgbDevice CreateMotherboardRgb() => _registry.CreateRgb(HardwareAdapterRole.MotherboardRgb);
+    public IRgbDevice CreateRamRgb() => _registry.CreateRgb(HardwareAdapterRole.MemoryRgb);
     /// <summary>
     /// A interface usa sua própria fila para o G HUB, que exige uma sessão interativa.
     /// </summary>
-    public IRgbDevice CreatePeripheralsRgb() => _usePeripheralBridge || System.Diagnostics.Process.GetCurrentProcess().SessionId == 0
-        ? new UnavailableRgbDevice("Periféricos Logitech G (controlados pela interface)")
-        : new LogitechPeripheralsRgb();
+    public IRgbDevice CreatePeripheralsRgb() => _registry.CreateRgb(HardwareAdapterRole.PeripheralsRgb);
 }
 
 /// <summary>Dispositivo que não pode ser controlado neste processo.</summary>

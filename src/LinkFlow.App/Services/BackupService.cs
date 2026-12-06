@@ -33,7 +33,7 @@ public static class BackupService
             var config = vm.Engine.Config.Clone();
             var ui = JsonSerializer.SerializeToElement(App.Current.Settings.Current, Json.Options);
             vm.SetBackupStatus(OperationalText.Pick("Criando backup…", "Creating backup…"));
-            var result = await BackupFileOperations.ExportAsync(config, ui, AppVersion, dlg.FileName, cancellation);
+            var result = await BackupFileOperations.ExportAsync(config, ui, AppVersion, dlg.FileName, cancellation, vm.Snapshot);
             cancellation.ThrowIfCancellationRequested();
             Log.Info($"Configurações exportadas para {dlg.FileName} ({result.Profiles} perfis, {result.Media} mídias).");
             vm.ShowToast(string.Format(Strings.Set_ExportadoPerfilIsImagem, Path.GetFileName(dlg.FileName), result.Profiles, result.Media), canUndo: false);
@@ -54,6 +54,7 @@ public static class BackupService
         if (!vm.CanImportBackup) return;
         if (!vm.TryBeginBackup()) return;
         var cancellation = vm.UiWorkToken;
+        bool ownsWork = true;
         try
         {
             if (path == null)
@@ -73,9 +74,10 @@ public static class BackupService
             cancellation.ThrowIfCancellationRequested();
 
             vm.SetBackupStatus(OperationalText.Pick("Aguardando revisão…", "Waiting for review…"));
-            var dialog = new ImportDialog(backup) { Owner = owner };
-            if (dialog.ShowDialog() != true || dialog.Sections == BackupSections.None) return;
-            await ApplyCoreAsync(vm, backup, dialog.Sections, Path.GetFileName(path), cancellation);
+            vm.EndBackup(); ownsWork = false;
+            var dialog = new ComputerSetupDialog(vm, backup, importOnly: true) { Owner = owner };
+            dialog.Model.SetBackup(backup, Path.GetFileName(path));
+            dialog.ShowDialog();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -83,7 +85,7 @@ public static class BackupService
             Log.Error("Falha ao importar configurações", ex);
             if (!vm.UiWorkStopped) MessageBox.Show(owner, ex.Message, Strings.Set_ImportarConfiguracoes, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-        finally { vm.EndBackup(); }
+        finally { if (ownsWork) vm.EndBackup(); }
     }
 
     /// <summary>Aplica as partes escolhidas (com "Desfazer"). Público para testes.</summary>
@@ -99,6 +101,10 @@ public static class BackupService
         string sourceName, CancellationToken cancellation)
     {
         var reviewed = vm.Engine.Config.Clone();
+        var review = new ProfileImportReview(backup, reviewed, vm.Snapshot, sections);
+        if (review.Devices.Count + review.Curves.Count > 0) throw new InvalidOperationException(SetupUiText.ConfirmNeeded);
+        review.Confirmed = true;
+        var reviewedNext = review.Build(reviewed, vm.Snapshot, vm.Engine.IsConnected);
         long revision = reviewed.Revision;
         vm.SetBackupStatus(OperationalText.Pick("Preparando importação…", "Preparing import…"));
         var prepared = await BackupFileOperations.PrepareImportAsync(backup, sections, AppPaths.MediaDir,
@@ -110,8 +116,12 @@ public static class BackupService
             throw new InvalidOperationException(OperationalText.Pick("A configuração mudou durante a preparação. Revise e importe novamente.",
                 "Configuration changed during preparation. Review and import again."));
 
-        var next = reviewed.Clone();
-        ConfigBackup.ApplyTo(next, backup.Config, sections, prepared.MediaMap);
+        var next = reviewedNext;
+        if (sections.HasFlag(BackupSections.Lcd) && prepared.MediaMap is { } mediaMap)
+        {
+            foreach (var item in next.Lcd.Media) if (mediaMap.TryGetValue(item.Path, out var mapped)) item.Path = mapped;
+            if (next.Lcd.BackgroundPath is { } background && mediaMap.TryGetValue(background, out var mappedBackground)) next.Lcd.BackgroundPath = mappedBackground;
+        }
         vm.SetBackupStatus(OperationalText.Pick("Aguardando aceite da configuração…", "Waiting for configuration acceptance…"));
         var receipt = await ReviewedConfigSubmission.SubmitAsync(vm.Engine, next, revision, cancellation);
         cancellation.ThrowIfCancellationRequested();

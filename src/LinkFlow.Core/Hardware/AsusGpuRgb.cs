@@ -5,7 +5,7 @@ using System.Diagnostics;
 
 namespace LinkFlow.Core;
 
-public sealed partial class AsusGpuRgb : IRgbDevice, IRgbControlStatusProvider
+public sealed partial class AsusGpuRgb : IRgbDevice, IRgbControlStatusProvider, IGpuRgbTarget
 {
     private const ushort NvidiaVendor = 0x10DE;
     private const ushort AsusVendor = 0x1043;
@@ -34,6 +34,8 @@ public sealed partial class AsusGpuRgb : IRgbDevice, IRgbControlStatusProvider
     private IntPtr _gpu;
     private string? _gpuHandleContext;
     private bool _controlAvailable, _needsRetry, _initializing, _disposed;
+    private int? _selectedBus;
+    public void SelectBus(int? bus) { lock (_syncLock) _selectedBus = bus; }
     private string _controllerName = string.Empty;
     private int _ledCount;
     private EngineText? _diagnostic;
@@ -125,6 +127,7 @@ public sealed partial class AsusGpuRgb : IRgbDevice, IRgbControlStatusProvider
                     }
 
                     if ((ushort)device != NvidiaVendor || (ushort)subsystem != AsusVendor) continue;
+                    if (_selectedBus is { } selected && (_backend.GetBusId(handle, out uint bus) != 0 || bus != selected)) continue;
 
                     _adapterObservation = RgbAdapterObservation.Present;
                     _lastAdapterSeen = DateTimeOffset.UtcNow;

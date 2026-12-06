@@ -234,7 +234,7 @@ public sealed class PeripheralRgbBridge : IDisposable
 
     private (bool? Available, Exception? Error) ReadBackendAvailability()
     {
-        try { return (_device.IsAvailable, null); }
+        try { _diagnostics.ObserveAdapterSelection(_device.AdapterSelection); return (_device.IsAvailable, null); }
         catch (Exception error) when (error is not OutOfMemoryException) { return (null, error); }
     }
 

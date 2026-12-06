@@ -222,6 +222,8 @@ public partial class MainWindow : Window
 
     /// <summary>Modo de captura: abre a ficha de um componente da tela Hardware.</summary>
     public Task OpenHardwareDetailAsync(Services.HardwareKind kind) => HardwareView.OpenDetailAsync(kind);
+    public Task ShowHardwareCompatibilityAsync() => HardwareView.ShowCompatibilityAsync();
+    public Task ShowHardwareControllersAsync() => HardwareView.ShowControllersAsync();
 
     private bool ConfirmDisableFailSafe() => MessageBox.Show(this, Strings.Main_DisableFailSafeMessage,
         Strings.Main_DisableFailSafeTitle, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;

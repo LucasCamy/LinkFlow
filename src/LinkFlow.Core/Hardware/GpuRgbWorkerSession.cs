@@ -242,6 +242,7 @@ internal static class GpuRgbWorkerFraming
         if (request.Version != GpuRgbWorkerProtocol.Version || request.Generation <= 0 || request.RequestId <= 0 ||
             request.Operation is not (GpuRgbWorkerProtocol.Initialize or GpuRgbWorkerProtocol.Color) || request.Brightness > 100)
             throw new InvalidDataException("Invalid private GPU RGB worker request.");
+        if (request.TargetBus is < 0 or > 65535) throw new InvalidDataException("Invalid GPU bus.");
     }
 
     internal static async Task WriteAsync<T>(Stream stream, T value, int maximum, CancellationToken token)

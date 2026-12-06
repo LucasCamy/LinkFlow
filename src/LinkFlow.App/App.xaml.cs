@@ -226,6 +226,7 @@ public partial class App : Application
         if (!_engine.IsSimulated && !testRun)
         {
             var bridge = _peripheralBridge = new PeripheralRgbBridge(_engine);
+            _vm.SetPeripheralCompatibilitySource(() => bridge.DiagnosticSnapshot);
             if (Options.PeripheralRgbDiagnosticsEnabled)
                 bridge.StartDiagnostics(Path.Combine(AppPaths.UserDir, "diagnostics", $"peripheral-rgb-{Environment.ProcessId}.json"));
             void UpdateStatus() => _vm.SetExternalPeripheralsStatus(bridge.Status, bridge.HasIssue);
@@ -723,6 +724,7 @@ public partial class App : Application
     private async Task RunScreenshotAsync(string path)
     {
         var w = MainView!;
+        Window captureWindow = w;
         w.ShowActivated = false;
         w.WindowStartupLocation = WindowStartupLocation.Manual;
         w.Left = 0;
@@ -748,18 +750,24 @@ public partial class App : Application
             await w.OpenHardwareDetailAsync(hardwareKind);
             await Task.Delay(1500);
         }
-        if (Options.ScreenshotDetail != null)
+        if (Options.ScreenshotPage == 6 && Options.ScreenshotDetail == "compatibility")
+            await w.ShowHardwareCompatibilityAsync();
+        else if (Options.ScreenshotPage == 6 && Options.ScreenshotDetail == "controllers")
+            await w.ShowHardwareControllersAsync();
+        else if (Options.ScreenshotPage == 6 && Options.ScreenshotDetail is { } setupDetail && setupDetail.StartsWith("setup", StringComparison.Ordinal))
+            captureWindow = Services.SetupPreview.Open(w, setupDetail, Options.ScreenshotWidth, Options.ScreenshotHeight);
+        else if (Options.ScreenshotDetail != null)
         {
             w.ViewModel.OpenDetail(Options.ScreenshotDetail);
             await Task.Delay(1500);
         }
         await Task.Delay(300);
-        w.UpdateLayout();
+        captureWindow.UpdateLayout();
 
-        var root = (FrameworkElement)w.Content;
+        var root = (FrameworkElement)captureWindow.Content;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         await File.WriteAllTextAsync(path + ".layout.json", CaptureScreenshotLayout(root));
-        var dpi = VisualTreeHelper.GetDpi(w);
+        var dpi = VisualTreeHelper.GetDpi(captureWindow);
         var bmp = new RenderTargetBitmap(
             (int)Math.Ceiling(root.ActualWidth * dpi.DpiScaleX),
             (int)Math.Ceiling(root.ActualHeight * dpi.DpiScaleY),
@@ -790,6 +798,7 @@ public partial class App : Application
         {
             if (node is FrameworkElement element && element.IsVisible &&
                 (node is System.Windows.Controls.Button or System.Windows.Controls.TextBox or System.Windows.Controls.ComboBox ||
+                    element.Name is "SensorGpuCard" or "RgbGpuCard" ||
                     element.Name.StartsWith("Batch", StringComparison.Ordinal)))
             {
                 var origin = element.TransformToAncestor(root).Transform(new Point());

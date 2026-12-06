@@ -14,6 +14,8 @@ public sealed class CorsairLinkLcd : ILcdDisplay
     private const int MaxChunkSize = LcdBufferSize - LcdHeaderSize; // 1016 bytes
 
     private readonly object _syncLock = new();
+    private readonly string? _devicePath;
+    public CorsairLinkLcd(string? devicePath = null) => _devicePath = devicePath;
     private readonly byte[] _buffer = new byte[LcdBufferSize];
     private HidStream? _stream;
 
@@ -28,7 +30,8 @@ public sealed class CorsairLinkLcd : ILcdDisplay
             HidDevice? device;
             try
             {
-                var devices = DeviceList.Local.GetHidDevices(VendorId, ProductId).ToList();
+                var devices = DeviceList.Local.GetHidDevices(VendorId, ProductId)
+                    .Where(d => _devicePath == null || d.DevicePath.Equals(_devicePath, StringComparison.OrdinalIgnoreCase)).ToList();
                 device = devices.FirstOrDefault(d => d.GetMaxOutputReportLength() >= 1024)
                          ?? devices.FirstOrDefault(d => d.GetMaxOutputReportLength() > 0);
             }

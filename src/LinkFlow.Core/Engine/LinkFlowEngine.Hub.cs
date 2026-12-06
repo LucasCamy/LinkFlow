@@ -14,16 +14,19 @@ public sealed partial class LinkFlowEngine
         var hubRgbHealth = new RgbDeviceHealth("RGB do hub", _opt.RgbSync, periodicRefresh: false);
         int rgbInterval = RgbFrameClock.IntervalMs(_opt.HubRgbMinInterval);
         long nextRead = 0, nextReconnect = 0, lastSpeedApply = 0, lastRgbApply = 0;
-        long nextDeviceCheck = Stopwatch.GetTimestamp() + Ticks(_opt.SubDeviceCheckInterval);
+        long nextDeviceCheck = Stopwatch.GetTimestamp() + Ticks(_hub is IMultiHubSource ? TimeSpan.FromSeconds(1) : _opt.SubDeviceCheckInterval);
         long appliedRgbVersion = -1;
         long attemptedRgbVersion = -1;
         long reportedSpeedRevision = -1;
+        bool pendingHubRgb = false;
+        long pendingHubVersion = -1, pendingHubFrame = 0;
         bool? reportedSpeedProtection = null;
         bool? appliedSpeedProtection = null;
         int failures = 0;
         Dictionary<int, byte>? lastSent = null;
         var zeroReads = new Dictionary<string, int>();
         var wearReads = new Dictionary<string, int>();
+        var rpmSamples = new Dictionary<string, long>();
         long nextConflictCheck = 0;
         long resumeGraceUntil = 0;
         var conflictProbe = _opt.ConflictProbe ?? (IsSimulated ? null : ConflictDetector.FindRunning);
@@ -53,7 +56,13 @@ public sealed partial class LinkFlowEngine
                     nextReconnect = 0;
                 }
 
-                if (Interlocked.Exchange(ref _usbChangedHub, 0) == 1 && !_hub.IsConnected) nextReconnect = 0;
+                if (Interlocked.Exchange(ref _usbChangedHub, 0) == 1)
+                {
+                    if (_hub is IMultiHubSource && _hub.RefreshSubDevices() && _hub.IsConnected) { OnHubConnected(); lastSent = null; }
+                    if (!_hub.IsConnected) nextReconnect = 0;
+                }
+                if (_hub is IMultiHubSource && !_hub.IsConnected && _hubConnected)
+                    OnHubDisconnected(raiseAlert: !inResumeGrace);
                 if (!_hub.IsConnected && now >= nextReconnect)
                 {
                     bool ok = SafeCall(() => _hub.Connect());
@@ -62,6 +71,8 @@ public sealed partial class LinkFlowEngine
                     {
                         failures = 0;
                         zeroReads.Clear();
+                        wearReads.Clear();
+                        rpmSamples.Clear();
                         lastSent = null;
                         appliedRgbVersion = -1;
                         attemptedRgbVersion = -1;
@@ -83,6 +94,13 @@ public sealed partial class LinkFlowEngine
 
                 if (_hub.IsConnected)
                 {
+                    // A worker can reconnect asynchronously, between facade Connect attempts.
+                    // Publish that recovery even if its device signature matches the previous connection.
+                    if (_hub is IMultiHubSource && !_hubConnected)
+                    {
+                        OnHubConnected(); lastSent = null; nextRead = 0;
+                        appliedRgbVersion = -1; attemptedRgbVersion = -1; hubRgbHealth.Reset();
+                    }
                     ControlConfig cfg;
                     long rgbVersion;
                     // Configuração e versão do RGB lidas juntas: lidas em separado, uma alteração entre as duas
@@ -107,7 +125,7 @@ public sealed partial class LinkFlowEngine
                         if (speeds == null && temps == null) failures++;
                         else failures = 0;
 
-                        if (failures >= _opt.HubFailuresBeforeReconnect || !_hub.IsConnected)
+                        if ((_hub is not IMultiHubSource && failures >= _opt.HubFailuresBeforeReconnect) || !_hub.IsConnected)
                         {
                             Log.Warn("Hub sem resposta: reconectando.");
                             _hub.Disconnect(restoreHardwareMode: false);
@@ -117,12 +135,12 @@ public sealed partial class LinkFlowEngine
                             continue;
                         }
 
-                        UpdateHubTelemetry(cfg, speeds, temps, zeroReads, wearReads);
+                        UpdateHubTelemetry(cfg, speeds, temps, zeroReads, wearReads, rpmSamples);
 
                         // Ventoinha conectada/removida na corrente do hub (o USB do hub não muda)
                         if (now >= nextDeviceCheck)
                         {
-                            nextDeviceCheck = now + Ticks(_opt.SubDeviceCheckInterval);
+                            nextDeviceCheck = now + Ticks(_hub is IMultiHubSource ? TimeSpan.FromSeconds(1) : _opt.SubDeviceCheckInterval);
                             if (_hub.RefreshSubDevices())
                             {
                                 Log.Info("Dispositivos do hub mudaram: atualizando a lista.");
@@ -179,7 +197,9 @@ public sealed partial class LinkFlowEngine
                     long frame = rgbClock.FrameTime(RgbEffects.Now, rgbInterval);
                     bool nextRgbFrame = hubAnimated && rgbClock.IsDue(frame, rgbInterval);
                     bool rgbRetry = hubRgbHealth.Failing && hubRgbHealth.ResendDue(now, hubAnimated);
-                    bool rgbNormal = !hubRgbHealth.Failing && (attemptedRgbVersion != rgbVersion || nextRgbFrame);
+                    if (pendingHubVersion != rgbVersion) pendingHubRgb = false;
+                    bool streamingRgb = _hub is IHubRgbStream;
+                    bool rgbNormal = (streamingRgb || !hubRgbHealth.Failing) && (attemptedRgbVersion != rgbVersion || nextRgbFrame || pendingHubRgb);
                     if ((!cfg.Rgb.SyncHub && appliedRgbVersion != rgbVersion || cfg.Rgb.SyncHub && (rgbNormal || rgbRetry)) &&
                         Stopwatch.GetElapsedTime(lastRgbApply) >= _opt.HubRgbMinInterval)
                     {
@@ -188,12 +208,15 @@ public sealed partial class LinkFlowEngine
                         lastRgbApply = Stopwatch.GetTimestamp();
                         if (cfg.Rgb.SyncHub)
                         {
+                            (_hub as IHubRgbStream)?.SelectRgbProgram(rgbVersion);
                             if (rgbRetry) hubRgbHealth.Resent(lastRgbApply);
                             bool ok;
                             if (hubAnimated)
                             {
-                                ok = SafeCall(() => ApplyHubFrame(cfg.Rgb, frame));
-                                rgbClock.RecordFrame(frame, rgbInterval, ok ? Stopwatch.GetElapsedTime(lastRgbApply) : null);
+                                long outputFrame = pendingHubRgb && !streamingRgb ? pendingHubFrame : frame;
+                                ok = SafeCall(() => ApplyHubFrame(cfg.Rgb, outputFrame));
+                                pendingHubFrame = outputFrame;
+                                if (ok || streamingRgb) rgbClock.RecordFrame(outputFrame, rgbInterval, Stopwatch.GetElapsedTime(lastRgbApply));
                             }
                             else
                             {
@@ -201,12 +224,14 @@ public sealed partial class LinkFlowEngine
                                 ok = SafeCall(() => _hub.SetGlobalRgb(o.R, o.G, o.B, o.Brightness));
                             }
                             long confirmedAt = Stopwatch.GetTimestamp();
+                            pendingHubVersion = rgbVersion;
+                            pendingHubRgb = !ok && _hub is IMultiHubSource { RgbPending: true };
                             if (ok)
                             {
                                 appliedRgbVersion = rgbVersion;
                                 hubRgbHealth.Succeeded(confirmedAt, cfg.Rgb.OutputFor(RgbTargets.Hub, frame, 0));
                             }
-                            else if (hubRgbHealth.Failed(confirmedAt) is { } line) Log.Warn(line);
+                            else if (!pendingHubRgb && hubRgbHealth.Failed(confirmedAt) is { } line) Log.Warn(line);
                             if (changed || _rgbHubOk != ok) lock (_stateLock) _rgbHubOk = ok;
                             ReportDeviceCommandResult("rgb.hub", cfg.Revision, ok, ok ? "controller-accepted" : "hub-rejected");
                         }
@@ -234,9 +259,11 @@ public sealed partial class LinkFlowEngine
                 ? Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), nextRead)
                 : Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), nextReconnect);
             if (pendingSpeedWait is { } speedWait) wait = Min(wait, speedWait);
+            if (_hub is IMultiHubSource) wait = Min(wait, TimeSpan.FromSeconds(1));
+            if (pendingHubRgb) wait = Min(wait, _opt.HubRgbMinInterval);
             if (Interlocked.Read(ref _rgbVersion) != attemptedRgbVersion && _hub.IsConnected && !hubRgbHealth.Failing)
                 wait = Min(wait, _opt.HubRgbMinInterval);
-            if (_hub.IsConnected && !hubRgbHealth.Failing && CurrentRgb is { SyncHub: true, IsAnimated: true })
+            if (_hub.IsConnected && (_hub is IHubRgbStream || !hubRgbHealth.Failing) && CurrentRgb is { SyncHub: true, IsAnimated: true })
                 wait = Min(wait, RgbFrameWait(rgbClock, rgbInterval, lastRgbApply, _opt.HubRgbMinInterval));
             if (_hub.IsConnected && hubRgbHealth.UntilNextAction(Stopwatch.GetTimestamp(), CurrentRgb.IsAnimated) is { } retryWait)
                 wait = Min(wait, retryWait);
@@ -266,6 +293,7 @@ public sealed partial class LinkFlowEngine
     private void OnHubConnected()
     {
         var devices = _hub.SubDevices;
+        MigrateHubKeys(devices);
         lock (_stateLock)
         {
             _hubConnected = true;
@@ -276,6 +304,7 @@ public sealed partial class LinkFlowEngine
             {
                 Key = FanState.KeyFor(d),
                 Channel = d.Channel,
+                HubId = d.HubId, PhysicalChannel = d.PhysicalChannel,
                 DeviceId = d.DeviceId,
                 DefaultName = d.Name,
                 Model = d.Model.ToString(),
@@ -328,11 +357,13 @@ public sealed partial class LinkFlowEngine
     }
 
     private void UpdateHubTelemetry(ControlConfig cfg, IReadOnlyDictionary<int, int>? speeds,
-        IReadOnlyDictionary<int, float>? temps, Dictionary<string, int> zeroReads, Dictionary<string, int> wearReads)
+        IReadOnlyDictionary<int, float>? temps, Dictionary<string, int> zeroReads, Dictionary<string, int> wearReads,
+        Dictionary<string, long> rpmSamples)
     {
         lock (_stateLock)
         {
-            var pump = _fans.FirstOrDefault(f => f.IsPump);
+            var pump = _fans.Where(f => f.IsPump && temps != null && temps.TryGetValue(f.Channel, out float value) && value > 0 && float.IsFinite(value))
+                .OrderByDescending(f => temps![f.Channel]).FirstOrDefault();
             _hubTemperatures = temps;
             _coolant = null;
             _coolantChannel = null;
@@ -351,18 +382,29 @@ public sealed partial class LinkFlowEngine
 
             RecordHubAcquisition(speeds, temps);
             _hasHubSpeeds = speeds != null && _fans.Where(fan => fan.HasTachometer).All(fan => IsFresh($"fan:{fan.Key}"));
-            if (_hasHubSpeeds) _hubSpeedReads++;
-            if (speeds == null) return;
-
             foreach (var f in _fans)
             {
+                if ((_hub as IMultiHubSource)?.AcceptedPercentFor(f.Channel) is { } applied)
+                {
+                    if (f.AppliedPercent != applied) _appliedSince[f.Channel] = Stopwatch.GetTimestamp();
+                    f.AppliedPercent = applied;
+                }
                 f.RpmAvailable = f.HasTachometer && IsFresh($"fan:{f.Key}");
-                f.Rpm = f.RpmAvailable && speeds.TryGetValue(f.Channel, out var rpm) ? rpm : 0;
+                f.Rpm = f.RpmAvailable && speeds != null && speeds.TryGetValue(f.Channel, out var rpm) ? rpm : 0;
                 if (!f.RpmAvailable)
                 {
                     zeroReads.Remove(f.Key);
                     wearReads.Remove(f.Key);
+                    rpmSamples.Remove(f.Key);
                     continue;
+                }
+
+                // The facade can return the same physical sample on many engine polls.
+                // Alert thresholds count acquisitions, never reads of that cache.
+                if ((_hub as IMultiHubSource)?.AcquisitionFor(f.Channel) is { } acquisition)
+                {
+                    if (rpmSamples.TryGetValue(f.Key, out long tick) && tick == acquisition.RpmTick) continue;
+                    rpmSamples[f.Key] = acquisition.RpmTick;
                 }
 
                 string name = cfg.GetFan(f.Key).Name ?? f.DefaultName;
@@ -459,8 +501,10 @@ public sealed partial class LinkFlowEngine
         {
             HidSharp.DeviceList.Local.Changed += (_, _) =>
             {
+                (_factory as IHardwareAdapterSelectionProvider)?.InvalidateDiscovery();
                 Interlocked.Exchange(ref _usbChangedHub, 1);
                 Interlocked.Exchange(ref _usbChangedAux, 1);
+                Interlocked.Exchange(ref _rescanRgb, 1);
                 Signal(_hubSignal);
                 Signal(_auxSignal);
                 Signal(_ramSignal);

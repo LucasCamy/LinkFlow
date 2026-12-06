@@ -17,6 +17,8 @@ public sealed class EngineAlert
 
 public sealed class FanState
 {
+    public string? HubId { get; set; }
+    public int? PhysicalChannel { get; set; }
     public string Key { get; set; } = string.Empty;
     public int Channel { get; set; }
     public string DeviceId { get; set; } = string.Empty;
@@ -35,7 +37,8 @@ public sealed class FanState
     public float? Temperature { get; set; }
 
     public static string KeyFor(ConnectedSubDevice d) =>
-        string.IsNullOrWhiteSpace(d.DeviceId) ? $"ch{d.Channel}" : d.DeviceId;
+        (d.HubId == null ? string.Empty : $"hub:{d.HubId}/") +
+        (string.IsNullOrWhiteSpace(d.DeviceId) ? $"ch{d.PhysicalChannel ?? d.Channel}" : d.DeviceId);
 }
 
 /// <summary>Estado atual do hardware publicado periodicamente pelo engine (somente leitura).</summary>
@@ -43,6 +46,13 @@ public sealed class EngineSnapshot
 {
     public DateTime Timestamp { get; set; } = DateTime.Now;
     public bool IsSimulated { get; set; }
+    /// <summary>Read-only adapter selection evidence. An empty list is normal with older or custom factories.</summary>
+    public List<HardwareAdapterSelection> AdapterSelections { get; set; } = [];
+    public List<HubRuntimeState> Hubs { get; set; } = [];
+    public bool HubSettingsNeedReview { get; set; }
+    public List<GpuChoice> SensorGpuChoices { get; set; } = [];
+    public List<GpuChoice> RgbGpuChoices { get; set; } = [];
+    public string? ActiveSensorGpuId { get; set; }
     public long ConfigRevision { get; set; }
     public ConfigurationPersistence Persistence { get; set; } = new();
     public List<CommandReceipt> Operations { get; set; } = [];
@@ -77,6 +87,8 @@ public sealed class EngineSnapshot
     public int? GpuFanRpm1 { get; set; }
     public int? GpuFanRpm2 { get; set; }
     public float? GpuFanPercent { get; set; }
+    /// <summary>Cached provider capability, not proof of a successful write or physical fan response. Null for older providers.</summary>
+    public bool? GpuFanControlAvailable { get; set; }
     public float? CpuPower { get; set; }
     public float? CpuClockMhz { get; set; }
     public int? CpuCores { get; set; }
@@ -91,6 +103,8 @@ public sealed class EngineSnapshot
     public NetworkState? Network { get; set; }
     public List<VolumeState> Volumes { get; set; } = new();
     public List<DiskIoState>? Disks { get; set; }
+    /// <summary>Whether optional storage sensing is currently requested (including its existing grace period).</summary>
+    public bool? StorageMonitoringActive { get; set; }
 
     // Controle
     public byte EffectiveGlobalPercent { get; set; }

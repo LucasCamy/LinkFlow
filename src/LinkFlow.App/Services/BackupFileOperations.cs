@@ -11,13 +11,13 @@ internal sealed record PreparedBackupImport(IReadOnlyDictionary<string, string>?
 internal static class BackupFileOperations
 {
     internal static async Task<BackupWriteResult> ExportAsync(ControlConfig capturedConfig, JsonElement? capturedUi,
-        string appVersion, string destination, CancellationToken cancellationToken)
+        string appVersion, string destination, CancellationToken cancellationToken, EngineSnapshot? snapshot = null)
     {
         BackupWriteResult? result = null;
         await AtomicUserExport.WriteAsync(destination, (temporary, ct) =>
         {
             ct.ThrowIfCancellationRequested();
-            var backup = ConfigBackup.Create(capturedConfig, capturedUi, appVersion);
+            var backup = ConfigBackup.Create(capturedConfig, capturedUi, appVersion, snapshot: snapshot);
             ct.ThrowIfCancellationRequested();
             backup.Save(temporary);
             result = new(backup.Config.Profiles.Count, backup.Media.Count);

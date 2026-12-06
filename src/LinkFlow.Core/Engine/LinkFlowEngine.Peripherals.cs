@@ -37,6 +37,7 @@ public sealed partial class LinkFlowEngine
     private async Task AuxLoopAsync(CancellationToken ct)
     {
         await Task.Yield();
+        (_factory as IHardwareGpuPreferences)?.SetRgbGpuPreference(GetConfig().RgbGpuId);
         SafeCall(() => { _gpuRgb.Initialize(); return true; });
         SafeCall(() => { _mbRgb.Initialize(); return true; });
         SafeCall(() => { _ramRgb.Initialize(); return true; });
@@ -88,6 +89,7 @@ public sealed partial class LinkFlowEngine
                     rgbVersion = Interlocked.Read(ref _rgbVersion);
                     gpuResendVersion = _gpuRgbResendVersion;
                 }
+                (_factory as IHardwareGpuPreferences)?.SetRgbGpuPreference(cfg.RgbGpuId);
                 long now = Stopwatch.GetTimestamp();
 
                 long resync = Interlocked.Read(ref _rgbResyncGeneration);
