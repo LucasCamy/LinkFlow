@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:r="clr-namespace:LinkFlow.App.Resources"
              xmlns:c="clr-namespace:LinkFlow.App.Controls"
+             xmlns:vm="clr-namespace:LinkFlow.App.ViewModels"
              xmlns:views="clr-namespace:LinkFlow.App.Views">
     <UserControl.Resources>
         <!-- Aba Compatibilidade: o que o LinkFlow suporta -->
@@ -35,6 +36,44 @@
         <ItemsPanelTemplate x:Key="PartGroupsPanel">
             <c:AdaptiveUniformGrid MinItemWidth="300" MaxColumns="2" StackColumns="True"/>
         </ItemsPanelTemplate>
+
+        <DataTemplate x:Key="CompatibilityCard">
+            <Border Style="{StaticResource SystemPanel}" Margin="0,0,12,12">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <Border DockPanel.Dock="Left" Style="{StaticResource SystemIconTile}" Margin="0,0,10,0">
+                            <TextBlock Text="{Binding Icon}" Style="{StaticResource SystemIcon}"/>
+                        </Border>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Category}" Style="{StaticResource Label}"/>
+                            <TextBlock Text="{Binding Name}" Style="{StaticResource SystemItemTitle}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding DetectionLabel}" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <ItemsControl ItemsSource="{Binding Capabilities}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource SystemRow}" ToolTip="{Binding Detail}">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding StateLabel}" FontSize="11.5" FontWeight="SemiBold"
+                                                       Foreground="{Binding Color, Converter={StaticResource HexToBrush}}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource SystemDetail}" FontSize="11.5" Margin="0,5,0,0"
+                                                   Visibility="{Binding ShowDetail, Converter={StaticResource BoolToVis}}"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding Source}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                    <TextBlock Text="{Binding Note}" Style="{StaticResource SystemDetail}" FontSize="11.5" Margin="0,5,0,0"
+                               Visibility="{Binding Note, Converter={StaticResource NullToVis}}"/>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
 
         <!-- Aba Meu PC: um cartão por componente; clicar abre a ficha completa -->
         <DataTemplate x:Key="ComponentCard">
@@ -102,8 +141,12 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
             <StackPanel Margin="0,0,0,18">
-                <TextBlock Text="{x:Static r:Strings.Nav_Hardware}" Style="{StaticResource SystemPageTitle}"/>
+                <DockPanel LastChildFill="True">
+                    <Button DockPanel.Dock="Right" x:Name="ComputerSetupButton" Content="{x:Static vm:SetupUiText.Open}" Style="{StaticResource SecondaryButton}" Click="ComputerSetup_Click" IsEnabled="{Binding CanBackup}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{x:Static r:Strings.Nav_Hardware}" Style="{StaticResource SystemPageTitle}"/>
+                </DockPanel>
                 <TextBlock Text="{x:Static r:Strings.Hw_EspecificacoesDestePCCompatibilidade}" Style="{StaticResource SystemDetail}"/>
+                <TextBlock x:Name="SetupStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,5,0,0"/>
             </StackPanel>
 
             <TabControl x:Name="HardwareTabs" Grid.Row="1" Style="{StaticResource SystemTabs}" SelectedIndex="0">
@@ -151,9 +194,125 @@
                 </TabItem>
 
                 <TabItem Header="{x:Static r:Strings.Hw_Compatibilidade}" Style="{StaticResource SystemTab}">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <Border Style="{StaticResource SystemPanel}" Margin="0,0,8,14" Padding="18,14">
+                            <StackPanel>
+                                <TextBlock Text="{x:Static vm:CompatibilityUiText.Title}" Style="{StaticResource SystemSectionTitle}"/>
+                                <TextBlock Text="{x:Static vm:CompatibilityUiText.Intro}" Style="{StaticResource SystemDetail}"/>
+                                <TextBlock x:Name="CompatibilityNotice" Style="{StaticResource SystemDetail}" Foreground="{StaticResource AccentBrush}"
+                                           Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                                <c:AdaptiveUniformGrid MinItemWidth="175" MaxColumns="3" StackColumns="True" Margin="0,12,0,6">
+                                    <StackPanel Margin="0,0,12,6"><TextBlock x:Name="IdentifiedCount" Text="—" FontSize="24" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{x:Static vm:CompatibilityUiText.DetectedCount}" Style="{StaticResource Caption}" TextWrapping="Wrap"/></StackPanel>
+                                    <StackPanel Margin="0,0,12,6"><TextBlock x:Name="MonitoringCount" Text="—" FontSize="24" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{x:Static vm:CompatibilityUiText.MonitoringCount}" Style="{StaticResource Caption}" TextWrapping="Wrap"/></StackPanel>
+                                    <StackPanel Margin="0,0,12,6"><TextBlock x:Name="ControlCount" Text="—" FontSize="24" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{x:Static vm:CompatibilityUiText.ControlCount}" Style="{StaticResource Caption}" TextWrapping="Wrap"/></StackPanel>
+                                </c:AdaptiveUniformGrid>
+                                <c:AdaptiveUniformGrid MinItemWidth="300" MaxColumns="2" StackColumns="True">
+                                    <TextBox x:Name="CompatibilitySearch" Style="{StaticResource SystemSearch}" Margin="0,4,12,4"
+                                             Tag="{x:Static vm:CompatibilityUiText.Search}" AutomationProperties.Name="{x:Static vm:CompatibilityUiText.Search}"
+                                             TextChanged="CompatibilityFilter_Changed"/>
+                                    <ComboBox x:Name="CompatibilityFilter" SelectedIndex="0" Margin="0,4,0,4" MinHeight="34"
+                                              AutomationProperties.Name="{x:Static vm:CompatibilityUiText.Title}" SelectionChanged="CompatibilityFilter_Changed">
+                                        <ComboBoxItem Content="{x:Static vm:CompatibilityUiText.All}"/>
+                                        <ComboBoxItem Content="{x:Static vm:CompatibilityUiText.Controllable}"/>
+                                        <ComboBoxItem Content="{x:Static vm:CompatibilityUiText.Attention}"/>
+                                    </ComboBox>
+                                </c:AdaptiveUniformGrid>
+                                <WrapPanel Margin="0,5,0,0">
+                                    <Button x:Name="CompatibilityScanButton" Content="{x:Static vm:CompatibilityUiText.RefreshInventory}"
+                                            Style="{StaticResource SecondaryButton}" Margin="0,0,8,5" Click="Scan_Click"/>
+                                    <Button x:Name="ControllerScanButton" Content="{x:Static vm:CompatibilityUiText.RefreshControllers}"
+                                            Style="{StaticResource SecondaryButton}" Margin="0,0,8,5" Click="ControllersScan_Click"
+                                            ToolTip="{x:Static vm:CompatibilityUiText.RefreshHelp}"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="CompatibilityInventoryStatus" Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                           Margin="0,3,0,0" AutomationProperties.LiveSetting="Polite"/>
+                            </StackPanel>
+                        </Border>
+                        <ScrollViewer Grid.Row="1" Style="{StaticResource SystemScroll}">
+                            <StackPanel>
+                                <TextBlock Text="{x:Static vm:CompatibilityUiText.EvidenceHelp}" Style="{StaticResource SystemDetail}" Margin="0,0,12,12"/>
+                                <ItemsControl x:Name="CompatibleDevices" ItemsPanel="{StaticResource PartGroupsPanel}"
+                                              ItemTemplate="{StaticResource CompatibilityCard}" Margin="0,0,-12,0" Focusable="False"/>
+                                <TextBlock x:Name="CompatibilityEmpty" Text="{x:Static vm:CompatibilityUiText.Empty}" Style="{StaticResource SystemDetail}"
+                                           Margin="0,12,0,12" Visibility="Collapsed"/>
+                                <Expander Header="{x:Static vm:CompatibilityUiText.Catalog}" Margin="0,8,8,20">
+                                    <StackPanel Margin="0,10,0,0">
+                                        <TextBlock Text="{x:Static vm:CompatibilityUiText.CatalogHelp}" Style="{StaticResource SystemDetail}" Margin="0,0,0,12"/>
+                                        <ItemsControl x:Name="SupportedParts" ItemsPanel="{StaticResource PartGroupsPanel}"
+                                                      ItemTemplate="{StaticResource PartGroupCard}" Margin="0,0,-12,0"/>
+                                    </StackPanel>
+                                </Expander>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="{x:Static vm:HardwareRoutingText.Tab}" Style="{StaticResource SystemTab}">
                     <ScrollViewer Style="{StaticResource SystemScroll}">
-                        <ItemsControl x:Name="SupportedParts" ItemsPanel="{StaticResource PartGroupsPanel}"
-                                      ItemTemplate="{StaticResource PartGroupCard}" Margin="0,0,-12,12"/>
+                        <StackPanel Margin="0,0,8,20">
+                            <Border Style="{StaticResource SystemPanel}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="{x:Static vm:HardwareRoutingText.Title}" Style="{StaticResource SystemSectionTitle}"/>
+                                    <TextBlock Text="{x:Static vm:HardwareRoutingText.Intro}" Style="{StaticResource SystemDetail}"/>
+                                    <TextBlock x:Name="RoutingNotice" Style="{StaticResource SystemDetail}" Foreground="{StaticResource AccentBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <c:AdaptiveUniformGrid MinItemWidth="310" MaxColumns="2" Grid.IsSharedSizeScope="True" Margin="0,0,-12,0">
+                                <Border x:Name="SensorGpuCard" Style="{StaticResource SystemPanel}" Margin="0,0,12,12">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" SharedSizeGroup="GpuCardTitle"/>
+                                            <RowDefinition Height="Auto" SharedSizeGroup="GpuCardHelp"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto" SharedSizeGroup="GpuCardStatus"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="{x:Static vm:HardwareRoutingText.Sensors}" Style="{StaticResource SystemSectionTitle}" FontSize="15"/>
+                                        <TextBlock Grid.Row="1" Text="{x:Static vm:HardwareRoutingText.SensorHelp}" Style="{StaticResource SystemDetail}" Margin="0,8,0,12"/>
+                                        <ComboBox Grid.Row="2" x:Name="SensorGpuSelector" DisplayMemberPath="Label" MinHeight="36" SelectionChanged="RoutingSelection_Changed" AutomationProperties.Name="{x:Static vm:HardwareRoutingText.Sensors}">
+                                            <ComboBox.ItemContainerStyle><Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}"><Setter Property="IsEnabled" Value="{Binding Selectable}"/></Style></ComboBox.ItemContainerStyle>
+                                        </ComboBox>
+                                        <TextBlock Grid.Row="3" x:Name="SensorGpuState" Style="{StaticResource SystemDetail}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                                    </Grid>
+                                </Border>
+                                <Border x:Name="RgbGpuCard" Style="{StaticResource SystemPanel}" Margin="0,0,12,12">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" SharedSizeGroup="GpuCardTitle"/>
+                                            <RowDefinition Height="Auto" SharedSizeGroup="GpuCardHelp"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto" SharedSizeGroup="GpuCardStatus"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="{x:Static vm:HardwareRoutingText.Rgb}" Style="{StaticResource SystemSectionTitle}" FontSize="15"/>
+                                        <TextBlock Grid.Row="1" Text="{x:Static vm:HardwareRoutingText.RgbHelp}" Style="{StaticResource SystemDetail}" Margin="0,8,0,12"/>
+                                        <ComboBox Grid.Row="2" x:Name="RgbGpuSelector" DisplayMemberPath="Label" MinHeight="36" SelectionChanged="RoutingSelection_Changed" AutomationProperties.Name="{x:Static vm:HardwareRoutingText.Rgb}">
+                                            <ComboBox.ItemContainerStyle><Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}"><Setter Property="IsEnabled" Value="{Binding Selectable}"/></Style></ComboBox.ItemContainerStyle>
+                                        </ComboBox>
+                                        <TextBlock Grid.Row="3" x:Name="RgbGpuState" Style="{StaticResource SystemDetail}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                                    </Grid>
+                                </Border>
+                            </c:AdaptiveUniformGrid>
+                            <WrapPanel Margin="0,0,0,6">
+                                <Button x:Name="RoutingApply" Content="{x:Static vm:HardwareRoutingText.Apply}" Style="{StaticResource PrimaryButton}" Click="RoutingApply_Click" Margin="0,0,10,6"/>
+                                <Button x:Name="RoutingReset" Content="{x:Static vm:HardwareRoutingText.Reset}" Style="{StaticResource SecondaryButton}" Click="RoutingReset_Click" Margin="0,0,0,6"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="RoutingStatus" Style="{StaticResource SystemDetail}" Margin="0,0,0,20" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock Text="{x:Static vm:HardwareRoutingText.Hubs}" Style="{StaticResource SystemSectionTitle}"/>
+                            <TextBlock Text="{x:Static vm:HardwareRoutingText.HubHelp}" Style="{StaticResource SystemDetail}" Margin="0,8,0,12"/>
+                            <ItemsControl x:Name="HubControllers">
+                                <ItemsControl.ItemTemplate><DataTemplate>
+                                    <Border Style="{StaticResource SystemPanel}" Margin="0,0,0,12"><StackPanel>
+                                        <DockPanel LastChildFill="True"><TextBlock DockPanel.Dock="Right" Text="{Binding State}" Foreground="{StaticResource AccentBrush}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource SystemItemTitle}"/></DockPanel>
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource SystemDetail}" Margin="0,6,0,0"/>
+                                        <TextBlock Text="{Binding Channels}" Style="{StaticResource SystemDetail}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                    </StackPanel></Border>
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="HubControllersEmpty" Text="{x:Static vm:HardwareRoutingText.NoHubs}" Style="{StaticResource SystemDetail}"/>
+                        </StackPanel>
                     </ScrollViewer>
                 </TabItem>
             </TabControl>

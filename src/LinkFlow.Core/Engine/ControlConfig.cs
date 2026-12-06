@@ -10,18 +10,20 @@ public enum CurveSource { MaxCpuGpu, Cpu, Gpu, Coolant }
 /// </summary>
 public sealed partial class ControlConfig
 {
-    public int SchemaVersion { get; set; } = 1;
+    public int SchemaVersion { get; set; } = ConfigurationSchema.CurrentVersion;
 
     public FanControlMode Mode { get; set; } = FanControlMode.Fixed;
     public byte GlobalPercent { get; set; } = 55;
     public string ActivePreset { get; set; } = FanPresets.Balanced;
     public FanCurveConfig Curve { get; set; } = new();
 
-    /// <summary>Ajustes por ventoinha. Chave = DeviceId do iCUE LINK (ou "ch{N}").</summary>
+    /// <summary>Ajustes por ventoinha. Hubs registrados usam "hub:{id}/{DeviceId}" (ou canal físico), com migração das chaves antigas.</summary>
     public Dictionary<string, FanOverride> Fans { get; set; } = new();
 
     public bool GpuFanAuto { get; set; } = true;
     public byte GpuFanPercent { get; set; } = 50;
+    public string? SensorGpuId { get; set; }
+    public string? RgbGpuId { get; set; }
 
     public RgbConfig Rgb { get; set; } = new();
     public LcdConfig Lcd { get; set; } = new();
@@ -51,6 +53,8 @@ public sealed partial class ControlConfig
         ConfigurationSchema.ValidateAndMigrate(this);
         GlobalPercent = Math.Clamp(GlobalPercent, (byte)FanLimits.MinPercent, (byte)100);
         GpuFanPercent = Math.Clamp(GpuFanPercent, (byte)30, (byte)100);
+        SensorGpuId = NormalizeGpuId(SensorGpuId);
+        RgbGpuId = NormalizeGpuId(RgbGpuId);
         Curve ??= new FanCurveConfig();
         Curve.Normalize();
         Fans ??= new();
@@ -74,6 +78,13 @@ public sealed partial class ControlConfig
         foreach (var gc in GroupCurves.Values) gc.Normalize();
         Automation ??= new();
         Automation.Normalize();
+    }
+
+    private static string? NormalizeGpuId(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        if (id.Length != 24 || id.Any(c => !Uri.IsHexDigit(c))) throw new InvalidDataException("Identificador de GPU inválido.");
+        return id.ToUpperInvariant();
     }
 }
 

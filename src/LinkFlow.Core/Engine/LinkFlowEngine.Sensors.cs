@@ -66,6 +66,7 @@ public sealed partial class LinkFlowEngine
         long? sensorsMissingSince = null;
         long lastSensorReopen = 0;
         bool curveTestWasActive = false;
+        string? previousGpuPreference = null;
 
         while (!ct.IsCancellationRequested)
         {
@@ -74,6 +75,9 @@ public sealed partial class LinkFlowEngine
                 ControlConfig cfg;
                 long gpuVersion;
                 lock (_configLock) { cfg = _config; gpuVersion = _gpuFanVersion; }
+                if (previousGpuPreference != cfg.SensorGpuId) { previousGpuPreference = cfg.SensorGpuId; nextRead = 0; }
+                bool gpuSelectionOk = _sensors is not IGpuSelectionSource selector || selector.SelectGpu(cfg.SensorGpuId);
+                ReportDeviceCommandResult("gpu.selection", cfg.Revision, gpuSelectionOk, gpuSelectionOk ? "selection-resolved" : "selected-gpu-unavailable");
 
                 bool safetyChanged = false;
                 bool newSample = Stopwatch.GetTimestamp() >= nextRead;
@@ -196,7 +200,7 @@ public sealed partial class LinkFlowEngine
                 bool failSafe = _failSafe;
                 if (gpuFailSafeApplied != failSafe || (!failSafe && appliedGpuVersion != gpuVersion))
                 {
-                    bool applied = failSafe ? _sensors.SetGpuFanSpeed(100) :
+                    bool applied = !gpuSelectionOk ? false : failSafe ? _sensors.SetGpuFanSpeed(100) :
                         cfg.GpuFanAuto ? _sensors.SetGpuFanAuto() : _sensors.SetGpuFanSpeed(cfg.GpuFanPercent);
                     ReportDeviceCommandResult("gpu-fan", cfg.Revision, applied && !failSafe,
                         failSafe ? "deferred-by-safety" : applied ? "controller-accepted" : "unsupported-or-failed");

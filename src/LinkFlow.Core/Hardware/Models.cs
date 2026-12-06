@@ -26,6 +26,8 @@ public enum LinkDeviceModel : byte
 
 public class ConnectedSubDevice
 {
+    public string? HubId { get; set; }
+    public int? PhysicalChannel { get; set; }
     public int Channel { get; set; }
     public string DeviceId { get; set; } = string.Empty;
     public LinkDeviceModel Model { get; set; }
@@ -39,6 +41,8 @@ public class ConnectedSubDevice
 
 public class HardwareTelemetry
 {
+    public List<GpuChoice> GpuChoices { get; set; } = [];
+    public string? ActiveGpuId { get; set; }
     public string? CpuName { get; set; }
     public string? GpuName { get; set; }
 
@@ -60,6 +64,8 @@ public class HardwareTelemetry
     public int? GpuFanRpm1 { get; set; }
     public int? GpuFanRpm2 { get; set; }
     public float? GpuFanPercent { get; set; }
+    /// <summary>Provider exposes a writable GPU fan control; null means no capability evidence. Never inferred from RPM.</summary>
+    public bool? GpuFanControlAvailable { get; set; }
 
     // Detalhes (painel de detalhes do dashboard)
     public float? CpuPower { get; set; }

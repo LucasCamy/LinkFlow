@@ -122,15 +122,29 @@ public sealed partial class LinkFlowEngine
     {
         long now = Stopwatch.GetTimestamp();
         var utc = DateTimeOffset.UtcNow;
-        Acquisition("hub.rpm", "iCUE LINK").Record(speeds != null, false, "rpm-read-failed", now, utc);
+        var multi = _hub as IMultiHubSource;
+        var latest = speeds?.Keys.Select(channel => multi?.AcquisitionFor(channel)).Where(a => a != null)
+            .OrderByDescending(a => a!.RpmTick).FirstOrDefault();
+        var rpmHealth = Acquisition("hub.rpm", "iCUE LINK");
+        if (latest == null || latest.RpmUtc != rpmHealth.LastSuccessUtc || speeds == null)
+            rpmHealth.Record(speeds != null, false, "rpm-read-failed", latest?.RpmTick ?? now, latest?.RpmUtc ?? utc);
+        void TrackHub(string key, string source, float? value, float min, float max, int channel, bool temperature)
+        {
+            var at = multi?.AcquisitionFor(channel);
+            long tick = (temperature ? at?.TemperatureTick : at?.RpmTick) ?? now;
+            var time = (temperature ? at?.TemperatureUtc : at?.RpmUtc) ?? utc;
+            // Reading the worker's cache must not renew the age of a physical acquisition.
+            if (value != null && at != null && Acquisition(key, source).LastSuccessUtc == time) return;
+            TrackValue(key, source, value, min, max, value == null ? now : tick, value == null ? utc : time);
+        }
         foreach (var fan in _fans.Where(f => f.HasTachometer))
         {
             // Available zero and unavailable channel are different observations.
-            TrackValue($"fan:{fan.Key}", "iCUE LINK", speeds != null && speeds.TryGetValue(fan.Channel, out int rpm) ? rpm : null, 0, 50000, now, utc);
+            TrackHub($"fan:{fan.Key}", "iCUE LINK", speeds != null && speeds.TryGetValue(fan.Channel, out int rpm) ? rpm : null, 0, 50000, fan.Channel, false);
         }
-        TrackValue("coolant.temp", "iCUE LINK", _coolant, 0.1f, 150, now, utc);
+        TrackHub("coolant.temp", "iCUE LINK", _coolant, 0.1f, 150, _coolantChannel ?? -1, true);
         foreach (var (channel, temperature) in temperatures ?? new Dictionary<int, float>())
-            TrackValue($"hub.temp:{channel}", "iCUE LINK temperature", temperature, 0.1f, 150, now, utc);
+            TrackHub($"hub.temp:{channel}", "iCUE LINK temperature", temperature, 0.1f, 150, channel, true);
         foreach (var health in _acquisitions.Values.Where(h => h.Source == "iCUE LINK temperature"))
         {
             if (temperatures?.Any(entry => $"hub.temp:{entry.Key}" == health.Key) == true) continue;
@@ -177,7 +191,7 @@ public sealed partial class LinkFlowEngine
                     RaiseAlert("cooling-telemetry-lost", cfg.Safety.FailSafeEnabled ? AlertSeverity.Critical : AlertSeverity.Warning,
                         EngineText.Of(EngineTexts.TelemetryLostTitle), EngineText.Of(EngineTexts.TelemetrySourceLost, EngineText.Of(EngineTexts.SensorPump)));
                     // A partial packet failure must also recover, without reconnecting on every supervisor tick.
-                    if (_hubConnected && (_lastPartialRpmReconnect == 0 || Stopwatch.GetElapsedTime(_lastPartialRpmReconnect, now) >=
+                    if (_hub is not IMultiHubSource && _hubConnected && (_lastPartialRpmReconnect == 0 || Stopwatch.GetElapsedTime(_lastPartialRpmReconnect, now) >=
                         (_opt.ReconnectInterval > TimeSpan.FromSeconds(1) ? _opt.ReconnectInterval : TimeSpan.FromSeconds(1))))
                     {
                         _lastPartialRpmReconnect = now;
@@ -211,7 +225,8 @@ public sealed partial class LinkFlowEngine
             h?.Validity(Stopwatch.GetTimestamp(), _opt.TelemetryFreshnessTimeout) ?? ReadingValidity.Unavailable;
         return new FanState
         {
-            Key = fan.Key, Channel = fan.Channel, DeviceId = fan.DeviceId, DefaultName = fan.DefaultName,
+            Key = fan.Key, Channel = fan.Channel, HubId = fan.HubId, PhysicalChannel = fan.PhysicalChannel,
+            DeviceId = fan.DeviceId, DefaultName = fan.DefaultName,
             Model = fan.Model, IsPump = fan.IsPump, Rpm = validity == ReadingValidity.Fresh ? fan.Rpm : 0,
             RpmAvailable = validity == ReadingValidity.Fresh, RpmValidity = validity, RpmLastSuccessUtc = h?.LastSuccessUtc,
             AppliedPercent = fan.AppliedPercent, Temperature = IsFresh($"hub.temp:{fan.Channel}") ? fan.Temperature : null,

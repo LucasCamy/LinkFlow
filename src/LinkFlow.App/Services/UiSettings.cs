@@ -12,6 +12,7 @@ public sealed class UiSettings
     public bool CheckForAppUpdates { get; set; } = true;
     public bool GlobalHotkeys { get; set; } = true;
     public bool TrayHintShown { get; set; }
+    public ComputerSetupStamp? ComputerSetup { get; set; }
 
     /// <summary>Transições entre telas e diálogos (também respeita "Efeitos de animação" do Windows).</summary>
     public bool Animations { get; set; } = true;

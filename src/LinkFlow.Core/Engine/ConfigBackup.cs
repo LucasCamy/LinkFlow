@@ -34,6 +34,7 @@ public sealed class ConfigBackup
     public DateTime ExportedAt { get; set; } = DateTime.Now;
     public string? AppVersion { get; set; }
     public string? Machine { get; set; }
+    public BackupHardwareManifest? Hardware { get; set; }
     public ControlConfig Config { get; set; } = null!;
     public JsonElement? Ui { get; set; }
 
@@ -43,7 +44,7 @@ public sealed class ConfigBackup
     /// <summary>Caminho original → nome no backup.</summary>
     public Dictionary<string, string> MediaMap { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public static ConfigBackup Create(ControlConfig config, JsonElement? ui, string? appVersion, bool includeMedia = true)
+    public static ConfigBackup Create(ControlConfig config, JsonElement? ui, string? appVersion, bool includeMedia = true, EngineSnapshot? snapshot = null)
     {
         var backup = new ConfigBackup
         {
@@ -51,7 +52,8 @@ public sealed class ConfigBackup
             Config = config.Clone(),
             Ui = ui,
             AppVersion = appVersion,
-            Machine = Environment.MachineName
+            Machine = Environment.MachineName,
+            Hardware = snapshot == null ? null : BackupHardwareManifest.Capture(snapshot)
         };
         if (!includeMedia) return backup;
 
@@ -93,6 +95,7 @@ public sealed class ConfigBackup
     public static ConfigBackup Load(string path)
     {
         ConfigBackup? backup;
+        if (new FileInfo(path).Length > 200L * 1024 * 1024) throw new InvalidDataException("O backup excede o limite de 200 MiB.");
         try
         {
             backup = JsonSerializer.Deserialize<ConfigBackup>(File.ReadAllText(path), Json.Options);

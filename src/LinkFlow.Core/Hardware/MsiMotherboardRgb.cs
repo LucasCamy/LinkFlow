@@ -12,6 +12,7 @@ public sealed class MsiMotherboardRgb : IRgbDevice
     private const int MSI_PID_MYSTIC_LIGHT = 0x0076;
 
     private readonly object _syncLock = new();
+    private readonly string? _devicePath;
     private HidDevice? _device;
     private HidStream? _stream;
     private byte[]? _lastPacket;
@@ -34,8 +35,9 @@ public sealed class MsiMotherboardRgb : IRgbDevice
         0xAE  // JRGB2 (12V RGB Header 2)
     };
 
-    public MsiMotherboardRgb()
+    public MsiMotherboardRgb(string? devicePath = null)
     {
+        _devicePath = devicePath;
     }
 
     public void Initialize()
@@ -51,13 +53,13 @@ public sealed class MsiMotherboardRgb : IRgbDevice
         try
         {
             _device = DeviceList.Local.GetHidDevices()
-                .FirstOrDefault(d => (d.VendorID == MSI_VID_1 || d.VendorID == MSI_VID_2) &&
+                .FirstOrDefault(d => (_devicePath == null || d.DevicePath.Equals(_devicePath, StringComparison.OrdinalIgnoreCase)) && (d.VendorID == MSI_VID_1 || d.VendorID == MSI_VID_2) &&
                                      d.ProductID == MSI_PID_MYSTIC_LIGHT);
 
             if (_device != null && _device.TryOpen(out _stream))
             {
                 DeviceName = _device.GetProductName() ?? "MSI Mystic Light";
-                if (string.IsNullOrWhiteSpace(DeviceName)) DeviceName = "MSI MAG X670E TOMAHAWK WIFI";
+                if (string.IsNullOrWhiteSpace(DeviceName)) DeviceName = "MSI Mystic Light";
                 IsAvailable = true;
 
                 // Tentar ler estado inicial da controladora

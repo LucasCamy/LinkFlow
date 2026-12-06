@@ -262,6 +262,8 @@ internal sealed class FakeAsusGpuRgbBackend : IAsusGpuRgbBackend
     }
 
     internal int EnumerationStatus { get; set; }
+    internal int PhysicalGpuCount { get; set; } = 1;
+    internal int BusStatus { get; set; }
     internal bool BlockEnumeration { get; set; }
     internal bool MismatchColorReadback { get; set; }
     internal ManualResetEventSlim EnumerationEntered { get; } = new(false);
@@ -296,12 +298,14 @@ internal sealed class FakeAsusGpuRgbBackend : IAsusGpuRgbBackend
             if (!EnumerationContinue.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("Isolated fake enumeration gate timed out.");
         }
         handles[0] = new IntPtr(generation);
-        count = EnumerationStatus == 0 ? 1 : 0;
+        if (PhysicalGpuCount > 1) handles[1] = new IntPtr(generation + 1000);
+        count = EnumerationStatus == 0 ? PhysicalGpuCount : 0;
         return EnumerationStatus;
     }
 
     public int GetPciIdentifiers(IntPtr gpu, out uint device, out uint subsystem)
     { device = 0x270410DE; subsystem = 0x88981043; return 0; }
+    public int GetBusId(IntPtr gpu, out uint bus) { bus = gpu.ToInt64() >= 1000 ? 2u : 1u; return BusStatus; }
 
     public int Transfer(IntPtr gpu, bool read, byte command, byte[] data, int count)
     {

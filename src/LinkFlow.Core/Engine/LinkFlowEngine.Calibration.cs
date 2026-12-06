@@ -18,9 +18,6 @@ public sealed partial class LinkFlowEngine
     private CancellationTokenSource? _calibrationCts;
     private int _calibrationRunId;
 
-    /// <summary>Leituras de RPM do hub (com _stateLock): a calibração só compara leituras novas, nunca a mesma duas vezes.</summary>
-    private long _hubSpeedReads;
-
     /// <summary>Quando a potência de cada canal mudou pela última vez (com _stateLock).</summary>
     private readonly Dictionary<int, long> _appliedSince = new();
 
@@ -252,8 +249,13 @@ public sealed partial class LinkFlowEngine
         // Tempo mínimo para a rampa começar; depois, até o RPM ficar igual ao de uma janela atrás
         await Task.Delay(_opt.CalibrationSettle, ct).ConfigureAwait(false);
         deadline = Stopwatch.GetTimestamp() + Ticks(_opt.CalibrationSettleMax);
-        long lastRead;
-        lock (_stateLock) lastRead = _hubSpeedReads;
+        // Each calibrated channel must have a new physical sample. A faster hub cannot
+        // make another controller's cached reading appear stable during its ramp.
+        Dictionary<int, DateTimeOffset?> SampleTimes() => speeds.Keys.ToDictionary(ch => ch, ch =>
+            _fans.FirstOrDefault(f => f.Channel == ch) is { } fan && _acquisitions.TryGetValue($"fan:{fan.Key}", out var health)
+                ? health.LastSuccessUtc : null);
+        Dictionary<int, DateTimeOffset?> lastSamples;
+        lock (_stateLock) lastSamples = SampleTimes();
         long lastReadAt = Stopwatch.GetTimestamp();
         var samples = new List<(long At, Dictionary<int, int> Rpm)>();
         while (true)
@@ -262,9 +264,11 @@ public sealed partial class LinkFlowEngine
             Dictionary<int, int>? current = null;
             lock (_stateLock)
             {
-                if (_hubSpeedReads != lastRead)
+                var acquired = SampleTimes();
+                if (acquired.All(kv => kv.Value != null && kv.Value != lastSamples[kv.Key]) &&
+                    speeds.Keys.All(ch => _fans.FirstOrDefault(f => f.Channel == ch)?.RpmAvailable == true))
                 {
-                    lastRead = _hubSpeedReads;
+                    lastSamples = acquired;
                     current = speeds.Keys.ToDictionary(ch => ch, ch => _fans.FirstOrDefault(f => f.Channel == ch)?.Rpm ?? 0);
                 }
             }

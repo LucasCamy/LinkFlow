@@ -199,6 +199,7 @@ public sealed class FleetAgentServer : IAsyncDisposable
 
     private static bool PreservesLocalProtection(ControlConfig current, ControlConfig proposed)
     {
+        if (current.SensorGpuId != proposed.SensorGpuId || current.RgbGpuId != proposed.RgbGpuId) return false;
         if (JsonSerializer.Serialize(proposed.Safety, Json.Compact) != JsonSerializer.Serialize(current.Safety, Json.Compact)) return false;
         static bool SamePolicy(FanCurveConfig? before, FanCurveConfig? after) => before != null && after != null &&
             before.FallbackPolicy == after.FallbackPolicy && before.FallbackMinPercent == after.FallbackMinPercent;

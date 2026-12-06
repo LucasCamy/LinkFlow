@@ -7,7 +7,7 @@ using Microsoft.Win32;
 namespace LinkFlow.Core;
 
 /// <summary>Controla periféricos LIGHTSYNC pelo SDK instalado pelo Logitech G HUB.</summary>
-public sealed class LogitechPeripheralsRgb : IRgbDevice
+public sealed class LogitechPeripheralsRgb : IInteractiveRgbDevice
 {
     private const int AllDeviceTypes = 0x07;
     private const int ConnectionSettleMs = 1000;
@@ -330,6 +330,13 @@ public sealed class LogitechPeripheralsRgb : IRgbDevice
         }
         return null;
     }
+
+    internal static bool HasInstalledSdk => RuntimeInformation.ProcessArchitecture switch
+    {
+        Architecture.X64 => FindSdk("sdk_legacy_led_x64.dll") != null,
+        Architecture.X86 => FindSdk("sdk_legacy_led_x86.dll") != null,
+        _ => false
+    };
 
     internal static LogitechRgbSdkLoad LoadSystemSdk()
     {

@@ -4,8 +4,15 @@ namespace LinkFlow.Core;
 /// Hardware simulado (10 fans RX + bomba Titan, sensores, LCD e RGB) para testar a interface
 /// e o engine sem o equipamento real: <c>LinkFlow.App.exe --simulate</c>.
 /// </summary>
-public sealed class SimulatedHardwareFactory : IHardwareFactory
+public sealed class SimulatedHardwareFactory : IHardwareFactory, IHardwareAdapterSelectionProvider, IHardwareGpuPreferences
 {
+    private static readonly IReadOnlyList<HardwareAdapterSelection> Selections = Array.AsReadOnly(Enum.GetValues<HardwareAdapterRole>()
+        .Select(role => new HardwareAdapterSelection { Role = role, AdapterId = "simulation." + role.ToString().ToLowerInvariant(),
+            AdapterName = "Simulated hardware", State = HardwareAdapterSelectionState.Selected, Reason = "simulated-provider", CandidateCount = 1 }).ToArray());
+    public IReadOnlyList<HardwareAdapterSelection> AdapterSelections => Selections;
+    public void InvalidateDiscovery() { }
+    public IReadOnlyList<GpuChoice> RgbGpuChoices => SimulatedSensors.Choices;
+    public void SetRgbGpuPreference(string? id) { }
     public SimulatedHub Hub { get; } = new();
     public SimulatedSensors Sensors { get; } = new();
     public SimulatedLcd Lcd { get; } = new();
@@ -265,14 +272,19 @@ public sealed class SimulatedHub : IFanHub
     public void Dispose() => Disconnect();
 }
 
-public sealed class SimulatedSensors : ISensorSource
+public sealed class SimulatedSensors : ISensorSource, IGpuSelectionSource
 {
+    internal static readonly IReadOnlyList<GpuChoice> Choices = [new("111111111111111111111111", "NVIDIA GeForce RTX 4080 (simulado)")];
+    public IReadOnlyList<GpuChoice> GpuChoices => Choices;
+    public string? ActiveGpuId { get; private set; } = Choices[0].Id;
+    public bool SelectGpu(string? id) { ActiveGpuId = id == null || id == Choices[0].Id ? Choices[0].Id : null; return ActiveGpuId != null; }
     private readonly DateTime _start = DateTime.Now;
     public bool IsOpen { get; private set; }
     public float? ForcedCpuTemp { get; set; }
     public float? ForcedGpuTemp { get; set; }
     public bool CpuAvailable { get; set; } = true;
     public byte? GpuFanManual { get; private set; }
+    public bool? GpuFanControlAvailable { get; set; } = true;
     public TimeSpan OpenDelay { get; set; } = TimeSpan.FromMilliseconds(300);
 
     /// <summary>Teste: o LibreHardwareMonitor parou de entregar temperaturas (ex.: após suspender).</summary>
@@ -306,8 +318,11 @@ public sealed class SimulatedSensors : ISensorSource
         if (TemperaturesLost) return new HardwareTelemetry { CpuName = "AMD Ryzen 9 7900X3D (simulado)", CpuSensorAvailable = false };
         double s = (DateTime.Now - _start).TotalSeconds;
         float load = (float)(25 + 20 * Math.Sin(s / 9));
+        if (ActiveGpuId == null) return new HardwareTelemetry { CpuName = "AMD Ryzen 9 7900X3D (simulado)", CpuSensorAvailable = CpuAvailable,
+            CpuTemperature = CpuAvailable ? ForcedCpuTemp ?? 52 : null, CpuLoad = load, GpuChoices = Choices.ToList(), RamUsagePercent = 41.3f };
         return new HardwareTelemetry
         {
+            GpuChoices = Choices.ToList(), ActiveGpuId = ActiveGpuId,
             CpuName = "AMD Ryzen 9 7900X3D (simulado)",
             GpuName = "NVIDIA GeForce RTX 4080 (simulado)",
             CpuSensorAvailable = CpuAvailable,
@@ -322,6 +337,7 @@ public sealed class SimulatedSensors : ISensorSource
             GpuFanRpm1 = GpuFanManual is { } p ? 600 + p * 22 : 1180,
             GpuFanRpm2 = GpuFanManual is { } p2 ? 610 + p2 * 22 : 1192,
             GpuFanPercent = GpuFanManual,
+            GpuFanControlAvailable = GpuFanControlAvailable,
             CpuPower = 45 + load * 1.2f,
             CpuClockMhz = 4200 + load * 8,
             CpuCores = 12,

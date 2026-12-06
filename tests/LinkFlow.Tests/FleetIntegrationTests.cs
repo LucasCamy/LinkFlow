@@ -238,6 +238,8 @@ public sealed class FleetIntegrationTests
     [InlineData("group-policy")]
     [InlineData("stored-profiles")]
     [InlineData("calibration")]
+    [InlineData("sensor-gpu")]
+    [InlineData("rgb-gpu")]
     public async Task Remote_control_cannot_weaken_other_local_protection_settings(string change)
     {
         await using var f = new FleetFixture(); await f.StartAsync();
@@ -251,6 +253,8 @@ public sealed class FleetIntegrationTests
             case "group-policy": current.Config.GroupCurves["radiador"].FallbackPolicy = CurveFallbackPolicy.AllowAnyAvailable; break;
             case "stored-profiles": current.Config.Profiles.Add(FanProfile.Capture("remoto", current.Config)); break;
             case "calibration": current.Config.EditFan("SIM-RX-01").Calibration = new FanCalibration { MinPercent = 20 }; break;
+            case "sensor-gpu": current.Config.SensorGpuId = new string('A', 24); break;
+            case "rgb-gpu": current.Config.RgbGpuId = new string('B', 24); break;
         }
         var error = await Assert.ThrowsAsync<FleetRequestException>(() => client.SubmitCommandAsync(new()
         { Kind = PipeProtocol.SetConfig, ExpectedRevision = current.Config.Revision, Config = current.Config }));

@@ -4,7 +4,7 @@
 
 Fan, pump, RGB and LCD control for **Corsair iCUE LINK**, with CPU/GPU monitoring (LibreHardwareMonitor) and RGB sync for the graphics card (ASUS Aura), the motherboard (MSI Mystic Light), Corsair DDR5 memory and Logitech G peripherals.
 
-This README describes **3.2.8**. Development artifacts and official signed distributions are separate channels.
+This README describes **3.3.0**. Development artifacts and official signed distributions are separate channels.
 
 ## Highlights
 
@@ -81,6 +81,26 @@ LinkFlow.App (WPF, regular user)           LinkFlow.Service (Windows Service, SY
 - **Local mode**: without an installed service, the engine runs inside the app itself (as administrator to read the CPU temperature). An installed but unreachable service remains the owner; the app reconnects as a read-only client.
 - `LinkFlow.Core`: engine, hub protocol, configuration (`%ProgramData%\LinkFlow\config.json`), IPC and simulated hardware.
 - The pipe name remains `LinkFlow.Engine.v1` for discovery, while the negotiated protocol is **v2**. It carries identified commands/receipts and bounded history/events/sessions/comparison/CSV/JSON RPCs. Responses are limited to 1 MiB; RPC queries are capped at 1,200 points or 200 events. Incompatible peers cannot write; configuration schemas newer than the supported version are rejected.
+
+## Compatibility on this computer
+
+In **Hardware → Compatibility**, LinkFlow combines Windows inventory, read automatically when opening Hardware, with readings and capabilities reported by the engine. Each feature distinguishes **available**, **unavailable now**, **no integration**, **not applicable**, **checking**, **on demand**, and **unconfirmed**. Search and filters help locate available controls and items needing attention. The integration catalog remains as a reference at the end of the report.
+
+Identifying a component does not guarantee access to its sensors or controls. GPU RPM does not establish speed control: this capability requires an explicit provider interface. Older services without this evidence show unconfirmed control. Stale or disconnected data is not treated as current availability. Simulated reports are visibly identified.
+
+**Refresh inventory** reads Windows components again. **Rescan controllers** requests the existing engine discovery and may restore normal device control. The report itself sends no test commands, changes no profiles, and does not enable disk collection. Inactive disk sensors show on demand; the Logitech SDK is observed in the user session and may remain unconfirmed while its integration is disabled.
+
+Scope and next steps are recorded in [ADR 0001 (Portuguese)](docs/adr/0001-deteccao-e-compatibilidade-de-hardware.md). To capture this screen in simulation, use `--screenshot file.png --page 6 --detail compatibility`.
+
+The **adapter registry** selects integrations before loading their controllers: VID/PID and descriptors for HID; PCI vendor/subvendor for Aura; AMD AM5, Corsair DDR5 and PawnIO for RAM; an installed SDK and interactive session for Logitech. The screen reports the selected integration or why it was not selected. Discovery failures do not mean absent hardware, and selected integrations still need to confirm operational availability.
+
+Discovery uses a cache per domain, invalidated by device rescans, resume, and USB notifications. The interface only reads decisions published by the hardware owner. The engine controls up to eight LINK hubs per session, each with its own queue, channels, readings and reconnection; LCD still has a single target. In **Hardware → Controllers**, inspect hubs and independently choose the GPU for sensors/fans and for RGB. Automatic is the default; a missing manually selected GPU is never replaced by another one. Previous LINK settings migrate only when the association is unique; ambiguous mappings require review. [ADR 0002](docs/adr/0002-registro-e-selecao-de-adaptadores.md) and [ADR 0003 (Portuguese)](docs/adr/0003-multiplos-hubs-e-selecao-de-gpu.md) record the decisions and identity/support limits.
+
+## Setup assistant and profiles from another computer
+
+Open **Hardware → Setup assistant** to review hardware, choose GPUs and lighting destinations, edit device names/groups and optionally select a `.linkflow` backup. Settings imports use the same profile, device, group and curve-source review. Every item needs a compatible destination or an explicit Skip choice; conflicting profile names create copies by default.
+
+Changes are submitted only from the final review. Configuration or hardware changes require a new review. Local calibration and protection remain, calibration is optional, and imported profiles use automatic GPU fan control. See [ADR 0004 (Portuguese)](docs/adr/0004-assistente-por-computador-e-importacao-revisada.md).
 
 ## Paired computers (Fleet)
 

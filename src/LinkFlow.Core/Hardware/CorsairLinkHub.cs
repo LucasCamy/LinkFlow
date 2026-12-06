@@ -19,6 +19,8 @@ public sealed class CorsairLinkHub : IFanHub, IHubTelemetryDiagnostics
     private static int _speedRejectionLogged, _temperatureRejectionLogged;
 
     private readonly object _syncLock = new();
+    private readonly string? _devicePath;
+    public CorsairLinkHub(string? devicePath = null) => _devicePath = devicePath;
     private HidDevice? _device;
     private HidStream? _stream;
     private List<ConnectedSubDevice> _subDevices = new();
@@ -40,7 +42,7 @@ public sealed class CorsairLinkHub : IFanHub, IHubTelemetryDiagnostics
             try
             {
                 _device = DeviceList.Local.GetHidDevices(VendorId, ProductId)
-                    .FirstOrDefault(d => d.GetMaxOutputReportLength() >= 512);
+                    .FirstOrDefault(d => (_devicePath == null || d.DevicePath.Equals(_devicePath, StringComparison.OrdinalIgnoreCase)) && d.GetMaxOutputReportLength() >= 512);
             }
             catch (Exception ex)
             {

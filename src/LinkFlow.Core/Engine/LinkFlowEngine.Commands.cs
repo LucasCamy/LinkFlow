@@ -96,6 +96,8 @@ public sealed partial class LinkFlowEngine
             lock (_configLock)
             {
                 previous = _config;
+                if (request.Config.SchemaVersion < ConfigurationSchema.CurrentVersion)
+                    return Receipt(request, CommandState.Rejected, "Atualize o cliente para preservar os alvos de hardware.", previous.Revision);
                 if (request.ExpectedRevision != previous.Revision)
                     return Receipt(request, CommandState.Conflict, "A configuração mudou em outra origem. Releia e revise a alteração.", previous.Revision);
                 var next = request.Config.Clone();
@@ -156,13 +158,16 @@ public sealed partial class LinkFlowEngine
         if (Serialize(new { previous.Mode, previous.GlobalPercent, previous.Curve, previous.Fans, previous.GroupCurves }) !=
             Serialize(new { next.Mode, next.GlobalPercent, next.Curve, next.Fans, next.GroupCurves })) targets.Add("fans");
         if (previous.GpuFanAuto != next.GpuFanAuto || previous.GpuFanPercent != next.GpuFanPercent) targets.Add("gpu-fan");
+        if (previous.SensorGpuId != next.SensorGpuId) targets.Add("gpu.selection");
+        if (previous.SensorGpuId != next.SensorGpuId && !next.GpuFanAuto) targets.Add("gpu-fan");
+        if (previous.RgbGpuId != next.RgbGpuId && next.Rgb.SyncGpu) targets.Add("rgb.gpu");
         if (next.Rgb.SyncHub && !previous.Rgb.SameOutputFor(next.Rgb, RgbTargets.Hub)) targets.Add("rgb.hub");
         if (next.Rgb.SyncGpu && !previous.Rgb.SameOutputFor(next.Rgb, RgbTargets.Gpu)) targets.Add("rgb.gpu");
         if (next.Rgb.SyncMotherboard && !previous.Rgb.SameOutputFor(next.Rgb, RgbTargets.Motherboard)) targets.Add("rgb.motherboard");
         if (next.Rgb.SyncRam && !previous.Rgb.SameOutputFor(next.Rgb, RgbTargets.Ram)) targets.Add("rgb.ram");
         if (next.Rgb.SyncPeripherals && !previous.Rgb.SameOutputFor(next.Rgb, RgbTargets.Peripherals)) targets.Add("rgb.peripherals");
         if (Serialize(previous.Lcd) != Serialize(next.Lcd) || !previous.Rgb.SameLcdThemeAs(next.Rgb)) targets.Add("lcd");
-        return targets;
+        return targets.Distinct(StringComparer.Ordinal).ToArray();
     }
 
     private void SupersedePendingConfigurations(long revision)

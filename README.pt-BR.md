@@ -4,7 +4,7 @@
 
 Controle de ventoinhas, bomba, RGB e display LCD para **Corsair iCUE LINK**, com monitoramento de CPU/GPU (LibreHardwareMonitor), RGB da placa de vídeo (ASUS Aura) e da placa-mãe (MSI Mystic Light).
 
-Este README descreve a **3.2.8**. Os artefatos de desenvolvimento e a distribuição oficial assinada são canais separados.
+Este README descreve a **3.3.0**. Os artefatos de desenvolvimento e a distribuição oficial assinada são canais separados.
 
 ## Destaques
 
@@ -86,6 +86,26 @@ LinkFlow.App (WPF, usuário comum)          LinkFlow.Service (Windows Service, S
 - **Modo local**: sem serviço instalado, o motor roda dentro do aplicativo (como administrador para ler a temperatura da CPU). Um serviço instalado, mas sem comunicação, continua sendo o proprietário; a interface reconecta em modo de leitura.
 - `LinkFlow.Core`: engine, protocolo do hub, configuração (`%ProgramData%\LinkFlow\config.json`), IPC e hardware simulado.
 - O nome do pipe continua `LinkFlow.Engine.v1` para descoberta, mas o protocolo negociado é **v2**. Ele transporta comandos/resultados identificados e consultas limitadas de histórico, eventos, sessões, comparação e CSV/JSON. As respostas têm limite de 1 MiB; as consultas RPC permitem até 1.200 pontos ou 200 eventos. Versões incompatíveis não podem escrever; configurações com esquema posterior ao suportado são rejeitadas.
+
+## Compatibilidade deste computador
+
+Em **Hardware → Compatibilidade**, o LinkFlow combina o inventário do Windows, lido automaticamente ao abrir Hardware, com as leituras e capacidades informadas pelo motor. Cada função distingue **disponível**, **indisponível agora**, **sem integração**, **não se aplica**, **verificando**, **sob demanda** e **não confirmado**. Busca e filtros ajudam a localizar controles disponíveis e itens que requerem atenção. O catálogo de integrações continua como referência ao final do relatório.
+
+Identificar uma peça não garante acesso aos seus sensores ou controles. RPM da GPU não comprova controle de velocidade: essa capacidade exige uma interface explícita do provedor. Serviços antigos que não informam essa evidência aparecem como não confirmados. Dados vencidos ou sem conexão não são tratados como disponibilidade atual. O modo simulado é identificado visivelmente.
+
+**Atualizar inventário** relê as peças no Windows. **Rebuscar controladores** solicita a descoberta já existente do motor e pode restabelecer o controle normal dos dispositivos. O relatório por si só não envia comandos de teste, altera perfis ou ativa coleta de discos. Sensores de disco inativos aparecem sob demanda; o SDK Logitech é observado na sessão do usuário e pode permanecer não confirmado com sua integração desativada.
+
+O escopo e as próximas etapas estão no [ADR 0001](docs/adr/0001-deteccao-e-compatibilidade-de-hardware.md). Para capturar essa tela em simulação, use `--screenshot arquivo.png --page 6 --detail compatibility`.
+
+O **registro de adaptadores** escolhe as integrações antes de carregar seus controladores: VID/PID e descritores para HID; fabricante/subfabricante PCI para Aura; AMD AM5, Corsair DDR5 e PawnIO para RAM; SDK instalado e sessão interativa para Logitech. A tela informa a integração selecionada ou o motivo de não selecioná-la. Falhas de descoberta não significam peça ausente, e uma integração selecionada ainda precisa confirmar sua disponibilidade operacional.
+
+A descoberta usa cache por domínio, invalidado ao rebuscar dispositivos, retornar da suspensão ou receber um aviso USB. A interface lê apenas as decisões publicadas pelo proprietário do hardware. O motor controla até oito hubs LINK por sessão, cada um com fila, canais, leituras e reconexão próprios; o LCD continua com um único alvo. Em **Hardware → Controladores**, acompanhe os hubs e escolha separadamente a GPU de sensores/ventoinhas e a GPU de RGB. O padrão é Automático; uma GPU escolhida manualmente e ausente não é substituída por outra. Ajustes LINK antigos migram quando a associação é única; mapeamentos ambíguos exigem revisão. Os [ADRs 0002](docs/adr/0002-registro-e-selecao-de-adaptadores.md) e [0003](docs/adr/0003-multiplos-hubs-e-selecao-de-gpu.md) registram as decisões e os limites de identidade e suporte.
+
+## Assistente e perfis de outro computador
+
+Em **Hardware → Assistente de configuração**, confira os dispositivos, escolha GPUs e destinos de iluminação, edite nomes/grupos e, opcionalmente, selecione um backup `.linkflow`. A importação em Configurações também usa a revisão de perfis, dispositivos, grupos e fontes das curvas. Cada item precisa de destino compatível ou da decisão explícita de ignorá-lo; nomes conflitantes geram cópias por padrão.
+
+As alterações só são enviadas ao aplicar a revisão final. Mudança de configuração ou hardware exige nova revisão. Calibrações e proteções locais permanecem, a calibração é optativa e perfis importados usam a ventoinha da GPU no modo automático. Consulte o [ADR 0004](docs/adr/0004-assistente-por-computador-e-importacao-revisada.md).
 
 ## Computadores pareados (Fleet)
 

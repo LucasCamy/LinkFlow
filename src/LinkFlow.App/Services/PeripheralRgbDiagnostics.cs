@@ -62,6 +62,7 @@ public sealed record PeripheralRgbDiagnosticSnapshot
     public string? StatusText { get; init; }
     public bool HasIssue { get; init; }
     public bool? BackendAvailable { get; init; }
+    public HardwareAdapterSelection? AdapterSelection { get; init; }
     public long AvailabilityReadFailures { get; init; }
     public string? LastAvailabilityError { get; init; }
     public long ConfigurationRevision { get; init; }
@@ -217,6 +218,11 @@ internal sealed class PeripheralRgbDiagnosticRecorder
             Publish(s with { BackendAvailable = available,
                 AvailabilityReadFailures = error == null ? s.AvailabilityReadFailures : Next(s.AvailabilityReadFailures),
                 LastAvailabilityError = error == null ? null : ErrorText(error) });
+    }
+
+    internal void ObserveAdapterSelection(HardwareAdapterSelection? selection)
+    {
+        if (Snapshot.AdapterSelection != selection) Publish(Snapshot with { AdapterSelection = selection });
     }
 
     internal void StatusChanged(string text, bool hasIssue) => Publish(Snapshot with

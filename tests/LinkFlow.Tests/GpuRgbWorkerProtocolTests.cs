@@ -199,6 +199,33 @@ public class GpuRgbWorkerProtocolTests
     private static GpuRgbWorkerRequest Request(string operation = GpuRgbWorkerProtocol.Initialize, long id = 1, long generation = 1) =>
         new() { Generation = generation, RequestId = id, Operation = operation, Brightness = 100 };
 
+    [Fact]
+    public async Task Target_bus_crosses_the_private_protocol_before_any_probe_or_color()
+    {
+        var device = new FakeGpu();
+        var result = await Host(device, Request() with { TargetBus = 7 }, Request(GpuRgbWorkerProtocol.Color, 2) with { TargetBus = 7 });
+        Assert.Equal(0, result.ExitCode); Assert.Equal(7, device.Bus); Assert.Equal(1, device.ColorCalls);
+    }
+
+    [Theory]
+    [InlineData(GpuRgbWorkerProtocol.Color)]
+    [InlineData(GpuRgbWorkerProtocol.Initialize)]
+    public async Task A_worker_generation_rejects_a_different_gpu_target(string operation)
+    {
+        var device = new FakeGpu();
+        var result = await Host(device, Request() with { TargetBus = 7 }, Request(operation, 2) with { TargetBus = 8 });
+        Assert.Equal(5, result.ExitCode); Assert.Equal(7, device.Bus); Assert.Equal(1, device.Initializations); Assert.Equal(0, device.ColorCalls);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(65536)]
+    public async Task Invalid_target_bus_is_rejected_before_constructing_hardware(int bus)
+    {
+        var device = new FakeGpu(); var result = await Host(device, Request() with { TargetBus = bus });
+        Assert.Equal(5, result.ExitCode); Assert.Equal(0, device.Initializations);
+    }
+
     private static MemoryStream RawFrame(byte[] bytes)
     {
         var stream = new MemoryStream();
@@ -224,8 +251,10 @@ public class GpuRgbWorkerProtocolTests
         return (code, output.ToArray());
     }
 
-    private sealed class FakeGpu : IRgbDevice, IRgbControlStatusProvider
+    private sealed class FakeGpu : IRgbDevice, IRgbControlStatusProvider, IGpuRgbTarget
     {
+        public int? Bus;
+        public void SelectBus(int? bus) => Bus = bus;
         public int Initializations, ColorCalls, Disposals;
         public bool RejectColor, ThrowColor;
         public (int R, int G, int B, int Brightness) Color;

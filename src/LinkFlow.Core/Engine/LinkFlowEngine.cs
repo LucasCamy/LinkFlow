@@ -368,6 +368,8 @@ public sealed partial class LinkFlowEngine : IDisposable
         if (!prev.Rgb.SameOutputAs(next.Rgb)) Interlocked.Increment(ref _rgbVersion);
         if (!prev.Rgb.SyncGpu && next.Rgb.SyncGpu) _gpuRgbResendVersion++;
         if (prev.GpuFanAuto != next.GpuFanAuto || prev.GpuFanPercent != next.GpuFanPercent) Interlocked.Increment(ref _gpuFanVersion);
+        if (prev.SensorGpuId != next.SensorGpuId) Interlocked.Increment(ref _gpuFanVersion);
+        if (prev.RgbGpuId != next.RgbGpuId) _gpuRgbResendVersion++;
         _config = next;
         Interlocked.Increment(ref _configVersion);
         return next;
@@ -403,6 +405,7 @@ public sealed partial class LinkFlowEngine : IDisposable
     /// <summary>Força reconexão de todos os dispositivos (ex.: ao voltar da suspensão). Avisos repetidos contam uma vez.</summary>
     public void NotifyResume()
     {
+        (_factory as IHardwareAdapterSelectionProvider)?.InvalidateDiscovery();
         long now = Stopwatch.GetTimestamp();
         long last = Interlocked.Read(ref _lastResume);
         if (last != 0 && Stopwatch.GetElapsedTime(last, now) < _opt.ResumeCoalesceWindow)
@@ -499,6 +502,7 @@ public sealed partial class LinkFlowEngine : IDisposable
     /// </summary>
     public void RescanDevices()
     {
+        (_factory as IHardwareAdapterSelectionProvider)?.InvalidateDiscovery();
         Log.Info("Reatualizando dispositivos a pedido do usuário.");
         lock (_stateLock) _hubStatus = EngineText.Of(EngineTexts.HubSearchingDevices);
         Interlocked.Exchange(ref _forceReconnectHub, 1);
@@ -522,6 +526,7 @@ public sealed partial class LinkFlowEngine : IDisposable
         var inventory = Volatile.Read(ref _inventorySnapshot);
         // One immutable cached read, outside engine locks; the provider never calls the native backend here.
         var gpuControl = CaptureGpuRgbControlStatus();
+        var adapterSelections = (_factory as IHardwareAdapterSelectionProvider)?.AdapterSelections.ToList() ?? [];
 
         lock (_stateLock)
         {
@@ -537,6 +542,15 @@ public sealed partial class LinkFlowEngine : IDisposable
                 HistoryStorage = historyStorage,
                 Inventory = inventory,
                 IsSimulated = IsSimulated,
+                AdapterSelections = adapterSelections,
+                HubSettingsNeedReview = _hub is IMultiHubSource && cfg.Fans.Keys.Concat(cfg.Profiles.SelectMany(p => p.Fans.Keys))
+                    .Any(key => _fans.Any(f => f.Key != key && (f.DeviceId == key || string.IsNullOrWhiteSpace(f.DeviceId) && $"ch{f.PhysicalChannel ?? f.Channel}" == key))),
+                Hubs = (_hub as IMultiHubSource)?.Hubs.ToList() ?? (IsSimulated && _hubConnected ?
+                    [new() { Id = "simulated-link", Name = "LINK (simulado)", Connected = true, Firmware = _hubFirmware, DeviceCount = _fans.Count,
+                        LastRpmUtc = _acquisitions.GetValueOrDefault("hub.rpm")?.LastSuccessUtc, SpeedAccepted = true, ProtectionActive = _failSafe }] : []),
+                SensorGpuChoices = t.GpuChoices.ToList(),
+                ActiveSensorGpuId = t.ActiveGpuId,
+                RgbGpuChoices = (_factory as IHardwareGpuPreferences)?.RgbGpuChoices.ToList() ?? [],
                 TelemetryHealth = SnapshotTelemetryHealth(),
                 CurveRequestedSource = cfg.Curve.Source,
                 CurveEffectiveSource = _curveSelection.EffectiveSource,
@@ -561,6 +575,7 @@ public sealed partial class LinkFlowEngine : IDisposable
                 GpuFanRpm1 = FreshInt("gpu.fan1", t.GpuFanRpm1),
                 GpuFanRpm2 = FreshInt("gpu.fan2", t.GpuFanRpm2),
                 GpuFanPercent = FreshValue("gpu.fan_percent", t.GpuFanPercent),
+                GpuFanControlAvailable = IsFresh("sensors") ? t.GpuFanControlAvailable : null,
                 CpuPower = FreshValue("cpu.power", t.CpuPower),
                 CpuClockMhz = FreshValue("cpu.clock", t.CpuClockMhz),
                 CpuCores = t.CpuCores,
@@ -573,6 +588,7 @@ public sealed partial class LinkFlowEngine : IDisposable
                 Network = IsFresh("network") ? _network : null,
                 Volumes = _volumes.Where(volume => IsFresh($"vol:{volume.Letter}")).ToList(),
                 Disks = _disks?.Where(disk => IsFresh($"disk:{disk.Index}")).ToList(),
+                StorageMonitoringActive = _storageOn,
                 LcdStatus = _lcdStatus?.ToPortuguese(),
                 LcdStatusText = _lcdStatus,
                 EffectiveGlobalPercent = EffectiveGlobal(cfg),
@@ -710,7 +726,7 @@ public sealed partial class LinkFlowEngine : IDisposable
         var cleanup = new List<Task>();
         if (ownsHardware)
         {
-            cleanup.Add(Task.Run(() => SafeCall(() => { _hub.Disconnect(restoreHardwareMode); return true; })));
+            cleanup.Add(Task.Run(() => { _hub.Disconnect(restoreHardwareMode); if (_hub is IMultiHubSource) _hub.Dispose(); }));
             cleanup.Add(Task.Run(() =>
             {
                 if (restoreHardwareMode) SafeCall(() => _sensors.SetGpuFanAuto());
