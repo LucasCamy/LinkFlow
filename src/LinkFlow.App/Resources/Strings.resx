@@ -4358,4 +4358,80 @@
   <data name="Hwi_UptimeValue" xml:space="preserve">
     <value>{0} d {1} h {2} min</value>
   </data>
+  <data name="DrvC_Subtitle" xml:space="preserve"><value>O caminho certo para atualizar cada dispositivo.</value></data>
+  <data name="DrvC_CheckUpdates" xml:space="preserve"><value>Verificar atualizações</value></data>
+  <data name="DrvC_NotChecked" xml:space="preserve"><value>O inventário é lido localmente. Verifique as fontes oficiais para encontrar novos pacotes.</value></data>
+  <data name="DrvC_ManufacturersNotChecked" xml:space="preserve"><value>Fabricantes: ainda não consultados</value></data>
+  <data name="DrvC_WindowsNotChecked" xml:space="preserve"><value>Windows Update: ainda não consultado</value></data>
+  <data name="DrvC_Checking" xml:space="preserve"><value>Verificando fabricantes e Windows Update…</value></data>
+  <data name="DrvC_ManufacturersChecking" xml:space="preserve"><value>Fabricantes: consultando catálogos oficiais…</value></data>
+  <data name="DrvC_CheckFinished" xml:space="preserve"><value>Verificação concluída às {0}. Revise os pacotes encontrados.</value></data>
+  <data name="DrvC_CheckPartial" xml:space="preserve"><value>Verificação parcial às {0}. Algumas fontes ficaram indisponíveis.</value></data>
+  <data name="DrvC_CheckUnavailable" xml:space="preserve"><value>Não foi possível concluir todas as consultas</value></data>
+  <data name="DrvC_QueryComplete" xml:space="preserve"><value>consulta concluída</value></data>
+  <data name="DrvC_QueryPartial" xml:space="preserve"><value>resultados parciais</value></data>
+  <data name="DrvC_SourceUnavailable" xml:space="preserve"><value>Consulta indisponível</value></data>
+  <data name="DrvC_OfficialPackages" xml:space="preserve"><value>Pacotes oficiais disponíveis</value></data>
+  <data name="DrvC_WindowsOffersHint" xml:space="preserve"><value>Revise cada oferta. O Windows verifica novamente sua disponibilidade antes de instalar.</value></data>
+  <data name="DrvC_ContinueWithManufacturer" xml:space="preserve"><value>Conclua na janela do fabricante</value></data>
+  <data name="DrvC_ReadyToCheck" xml:space="preserve"><value>Pronto para verificar</value></data>
+  <data name="DrvC_ReadyToCheckHint" xml:space="preserve"><value>Use Verificar atualizações. Os instalados e o suporte dos fabricantes já podem ser consultados sem essa busca.</value></data>
+  <data name="DrvC_NoPackages" xml:space="preserve"><value>Nenhum pacote novo nas fontes consultadas</value></data>
+  <data name="DrvC_NoPackagesHint" xml:space="preserve"><value>Assistentes e fontes que exigem consulta manual continuam disponíveis em Fabricantes.</value></data>
+  <data name="DrvC_PartialHint" xml:space="preserve"><value>Uma fonte indisponível não confirma que o dispositivo está atualizado. Tente novamente ou consulte o suporte oficial.</value></data>
+  <data name="DrvC_OtherManufacturers" xml:space="preserve"><value>Outros dispositivos e assistentes oficiais → Fabricantes</value></data>
+  <data name="DrvC_GroupBy" xml:space="preserve"><value>Agrupar por</value></data>
+  <data name="DrvC_Category" xml:space="preserve"><value>Categoria</value></data>
+  <data name="DrvC_DriverProvider" xml:space="preserve"><value>Fornecedor do driver</value></data>
+  <data name="DrvC_InventorySummary" xml:space="preserve"><value>{0} de {1} dispositivos · {2} grupos</value></data>
+  <data name="DrvC_AttentionCount" xml:space="preserve"><value>{0} com aviso do Windows</value></data>
+  <data name="DrvC_MotherboardChipset" xml:space="preserve"><value>Placa-mãe e chipset</value></data>
+  <data name="DrvC_NetworkBluetooth" xml:space="preserve"><value>Rede e Bluetooth</value></data>
+  <data name="DrvC_UsbPeripherals" xml:space="preserve"><value>USB e periféricos</value></data>
+  <data name="DrvC_Other" xml:space="preserve"><value>Outros</value></data>
+  <data name="DrvC_UnknownProvider" xml:space="preserve"><value>Fornecedor não informado</value></data>
+  <data name="DrvC_UnknownDevice" xml:space="preserve"><value>Dispositivo não identificado</value></data>
+  <data name="DrvC_VersionUnknown" xml:space="preserve"><value>Versão não informada</value></data>
+  <data name="DrvC_MissingDriver" xml:space="preserve"><value>Driver não instalado · código 28</value></data>
+  <data name="DrvC_DeviceProblem" xml:space="preserve"><value>O Windows informou um problema · código {0}</value></data>
+  <data name="DrvC_ManufacturerHint" xml:space="preserve"><value>Fontes oficiais para o hardware detectado. Copie o modelo quando o site solicitar. Assistente disponível não significa atualização encontrada.</value></data>
+  <data name="DrvC_OfficialSupport" xml:space="preserve"><value>Consulta no suporte oficial</value></data>
+  <data name="DrvC_AssistantAvailable" xml:space="preserve"><value>Assistente oficial disponível</value></data>
+  <data name="DrvC_PackageAvailable" xml:space="preserve"><value>Pacote disponível no catálogo oficial</value></data>
+  <data name="DrvC_NoNewerPackage" xml:space="preserve"><value>Sem pacote mais recente neste catálogo</value></data>
+  <data name="DrvC_OpenSupport" xml:space="preserve"><value>Abrir suporte oficial</value></data>
+  <data name="DrvC_OpenIntelAssistant" xml:space="preserve"><value>Acessar assistente Intel</value></data>
+  <data name="DrvC_CopyModel" xml:space="preserve"><value>Copiar modelo</value></data>
+  <data name="DrvC_ModelCopied" xml:space="preserve"><value>Modelo copiado. Cole na busca do suporte oficial.</value></data>
+  <data name="DrvC_CopyFailed" xml:space="preserve"><value>Não foi possível copiar o modelo.</value></data>
+  <data name="DrvC_ComputerSupport" xml:space="preserve"><value>Suporte do computador</value></data>
+  <data name="DrvC_OemSupport" xml:space="preserve"><value>Pacotes do fabricante do computador, incluindo drivers personalizados para este modelo.</value></data>
+  <data name="DrvC_BoardSupport" xml:space="preserve"><value>Áudio, rede e demais pacotes para o modelo da placa-mãe. Selecione o modelo no suporte oficial.</value></data>
+  <data name="DrvC_IntelSupport" xml:space="preserve"><value>Intel Driver &amp; Support Assistant. Em computadores com drivers personalizados, consulte primeiro o fabricante do computador.</value></data>
+  <data name="DrvC_DownloadOpen" xml:space="preserve"><value>Baixar e abrir instalador</value></data>
+  <data name="DrvC_DownloadAssistant" xml:space="preserve"><value>Baixar assistente AMD</value></data>
+  <data name="DrvC_DetectedByAssistant" xml:space="preserve"><value>Identificada pelo assistente oficial</value></data>
+  <data name="DrvC_ReviewOfficial" xml:space="preserve"><value>Revisar instalador oficial</value></data>
+  <data name="DrvC_Source" xml:space="preserve"><value>Origem</value></data>
+  <data name="DrvC_InstalledVersion" xml:space="preserve"><value>Versão instalada</value></data>
+  <data name="DrvC_AvailableVersion" xml:space="preserve"><value>Versão disponível</value></data>
+  <data name="DrvC_ManufacturerInstallHint" xml:space="preserve"><value>O LinkFlow baixa e verifica a assinatura do instalador oficial. A instalação e os termos continuam na janela do fabricante. Depois, o LinkFlow consulta novamente a versão. Abrir o instalador não confirma a instalação.</value></data>
+  <data name="DrvC_OperationBusy" xml:space="preserve"><value>Conclua o acompanhamento da instalação em andamento antes de iniciar outra.</value></data>
+  <data name="DrvC_StageReview" xml:space="preserve"><value>1 · Revisão</value></data>
+  <data name="DrvC_StageDownload" xml:space="preserve"><value>2 · Download e assinatura</value></data>
+  <data name="DrvC_StageExternal" xml:space="preserve"><value>3 · Instalador do fabricante</value></data>
+  <data name="DrvC_StageInstall" xml:space="preserve"><value>Instalação pelo Windows Update</value></data>
+  <data name="DrvC_StageVerify" xml:space="preserve"><value>4 · Verificação de versão</value></data>
+  <data name="DrvC_StageResult" xml:space="preserve"><value>Resultado</value></data>
+  <data name="DrvC_VerifyingVersion" xml:space="preserve"><value>Consultando novamente os drivers e a versão do pacote…</value></data>
+  <data name="DrvC_VersionConfirmed" xml:space="preserve"><value>Versão {0} confirmada no inventário.</value></data>
+  <data name="DrvC_VerificationPending" xml:space="preserve"><value>A versão esperada ainda não foi confirmada. Conclua e feche o instalador, depois clique em Concluí no fabricante ou verifique novamente.</value></data>
+  <data name="DrvC_VerificationRestart" xml:space="preserve"><value>O instalador informou reinício necessário. Confira a versão novamente depois de reiniciar o Windows.</value></data>
+  <data name="DrvC_VerifyAgain" xml:space="preserve"><value>Verificar novamente</value></data>
+  <data name="DrvC_FinishedInManufacturer" xml:space="preserve"><value>Concluí no fabricante</value></data>
+  <data name="DrvC_RestartSettings" xml:space="preserve"><value>Opções de reinício do Windows</value></data>
+  <data name="DrvC_SimulationPending" xml:space="preserve"><value>Demonstração: nenhum instalador foi aberto e nenhum driver foi alterado. A confirmação permanece pendente.</value></data>
+  <data name="DrvC_AssistantPending" xml:space="preserve"><value>O assistente escolhe os pacotes e não informa uma versão-alvo ao LinkFlow. Conclua e feche a janela do fabricante e selecione Concluí no fabricante. O inventário será atualizado sem afirmar sucesso automático.</value></data>
+  <data name="DrvC_VerificationUnconfirmed" xml:space="preserve"><value>Acompanhamento encerrado; a versão não foi confirmada. Você pode verificar novamente depois de concluir o instalador ou reiniciar o Windows.</value></data>
+  <data name="DrvC_PreviewLicense" xml:space="preserve"><value>Termos de demonstração para inspecionar a revisão. Nenhuma licença real será aceita e nenhum driver será instalado nesta captura.</value></data>
 </root>

@@ -234,7 +234,7 @@
                     <views:SettingsPage x:Name="AppSettingsPage" Visibility="{Binding SelectedPage, Converter={StaticResource EqualsToVis}, ConverterParameter=5}"/>
                     <views:HardwarePage x:Name="HardwareView" Visibility="{Binding SelectedPage, Converter={StaticResource EqualsToVis}, ConverterParameter=6}"/>
                     <views:WindowsPage Visibility="{Binding SelectedPage, Converter={StaticResource EqualsToVis}, ConverterParameter=7}"/>
-                    <views:DriversPage Visibility="{Binding SelectedPage, Converter={StaticResource EqualsToVis}, ConverterParameter=8}"/>
+                    <views:DriversPage x:Name="DriversView" Visibility="{Binding SelectedPage, Converter={StaticResource EqualsToVis}, ConverterParameter=8}"/>
                 </Grid>
 
                 <!-- Detalhes de um cartão do painel -->

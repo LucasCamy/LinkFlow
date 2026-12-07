@@ -8,7 +8,8 @@ namespace LinkFlow.App.Services;
 
 internal readonly record struct DriverIdentity(Guid Id, int Revision);
 
-internal sealed record DriverUpdate(DriverIdentity Identity, string Title, string Details, string? LicenseTerms, string? InstallIssue)
+internal sealed record DriverUpdate(DriverIdentity Identity, string Title, string Details, string? LicenseTerms, string? InstallIssue,
+    string? HardwareId = null)
 {
     public bool CanInstall => InstallIssue == null;
 }
@@ -57,10 +58,10 @@ internal static class WindowsDrivers
                 string? issue = (bool)behavior.CanRequestUserInput
                     ? Strings.Drv_InstaladorDesteDriverPode
                     : !accepted && string.IsNullOrWhiteSpace(terms) ? Strings.Drv_TermosLicencaEstaoIndisponiveis : null;
-                string details = string.Join(" · ", new[] { driver.DriverProvider, driver.DriverModel, driver.DriverHardwareId }
+                string details = string.Join(" · ", new[] { driver.DriverProvider, driver.DriverModel }
                     .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase));
                 found.Add(new DriverUpdate(new DriverIdentity(Guid.Parse((string)identity.UpdateID), (int)identity.RevisionNumber),
-                    (string)update.Title, details, terms, issue));
+                    (string)update.Title, details, terms, issue, driver.DriverHardwareId));
             }
             catch (Exception ex) when (ex is COMException or InvalidCastException or FormatException or RuntimeBinderException)
             {
