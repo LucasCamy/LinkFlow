@@ -4321,4 +4321,80 @@
   <data name="Hwi_UptimeValue" xml:space="preserve">
     <value>{0} d {1} h {2} min</value>
   </data>
+  <data name="DrvC_Subtitle" xml:space="preserve"><value>The right update path for each device.</value></data>
+  <data name="DrvC_CheckUpdates" xml:space="preserve"><value>Check for updates</value></data>
+  <data name="DrvC_NotChecked" xml:space="preserve"><value>The inventory is read locally. Check the official sources to find new packages.</value></data>
+  <data name="DrvC_ManufacturersNotChecked" xml:space="preserve"><value>Manufacturers: not checked yet</value></data>
+  <data name="DrvC_WindowsNotChecked" xml:space="preserve"><value>Windows Update: not checked yet</value></data>
+  <data name="DrvC_Checking" xml:space="preserve"><value>Checking manufacturers and Windows Update…</value></data>
+  <data name="DrvC_ManufacturersChecking" xml:space="preserve"><value>Manufacturers: checking official catalogs…</value></data>
+  <data name="DrvC_CheckFinished" xml:space="preserve"><value>Check completed at {0}. Review the available packages.</value></data>
+  <data name="DrvC_CheckPartial" xml:space="preserve"><value>Partial check at {0}. Some sources were unavailable.</value></data>
+  <data name="DrvC_CheckUnavailable" xml:space="preserve"><value>Not all sources could be checked</value></data>
+  <data name="DrvC_QueryComplete" xml:space="preserve"><value>check completed</value></data>
+  <data name="DrvC_QueryPartial" xml:space="preserve"><value>partial results</value></data>
+  <data name="DrvC_SourceUnavailable" xml:space="preserve"><value>Check unavailable</value></data>
+  <data name="DrvC_OfficialPackages" xml:space="preserve"><value>Available official packages</value></data>
+  <data name="DrvC_WindowsOffersHint" xml:space="preserve"><value>Review each offer. Windows checks its availability again before installing.</value></data>
+  <data name="DrvC_ContinueWithManufacturer" xml:space="preserve"><value>Continue in the manufacturer's window</value></data>
+  <data name="DrvC_ReadyToCheck" xml:space="preserve"><value>Ready to check</value></data>
+  <data name="DrvC_ReadyToCheckHint" xml:space="preserve"><value>Select Check for updates. Installed drivers and manufacturer support are available without this check.</value></data>
+  <data name="DrvC_NoPackages" xml:space="preserve"><value>No new packages in the checked sources</value></data>
+  <data name="DrvC_NoPackagesHint" xml:space="preserve"><value>Assistants and sources requiring a manual check remain available under Manufacturers.</value></data>
+  <data name="DrvC_PartialHint" xml:space="preserve"><value>An unavailable source does not confirm that a device is up to date. Try again or visit official support.</value></data>
+  <data name="DrvC_OtherManufacturers" xml:space="preserve"><value>Other devices and official assistants → Manufacturers</value></data>
+  <data name="DrvC_GroupBy" xml:space="preserve"><value>Group by</value></data>
+  <data name="DrvC_Category" xml:space="preserve"><value>Category</value></data>
+  <data name="DrvC_DriverProvider" xml:space="preserve"><value>Driver provider</value></data>
+  <data name="DrvC_InventorySummary" xml:space="preserve"><value>{0} of {1} devices · {2} groups</value></data>
+  <data name="DrvC_AttentionCount" xml:space="preserve"><value>{0} with Windows warnings</value></data>
+  <data name="DrvC_MotherboardChipset" xml:space="preserve"><value>Motherboard and chipset</value></data>
+  <data name="DrvC_NetworkBluetooth" xml:space="preserve"><value>Network and Bluetooth</value></data>
+  <data name="DrvC_UsbPeripherals" xml:space="preserve"><value>USB and peripherals</value></data>
+  <data name="DrvC_Other" xml:space="preserve"><value>Other</value></data>
+  <data name="DrvC_UnknownProvider" xml:space="preserve"><value>Provider not reported</value></data>
+  <data name="DrvC_UnknownDevice" xml:space="preserve"><value>Unidentified device</value></data>
+  <data name="DrvC_VersionUnknown" xml:space="preserve"><value>Version not reported</value></data>
+  <data name="DrvC_MissingDriver" xml:space="preserve"><value>Driver not installed · code 28</value></data>
+  <data name="DrvC_DeviceProblem" xml:space="preserve"><value>Windows reported a problem · code {0}</value></data>
+  <data name="DrvC_ManufacturerHint" xml:space="preserve"><value>Official sources for the detected hardware. Copy the model if the site requests it. An available assistant does not mean an update was found.</value></data>
+  <data name="DrvC_OfficialSupport" xml:space="preserve"><value>Check official support</value></data>
+  <data name="DrvC_AssistantAvailable" xml:space="preserve"><value>Official assistant available</value></data>
+  <data name="DrvC_PackageAvailable" xml:space="preserve"><value>Package available in the official catalog</value></data>
+  <data name="DrvC_NoNewerPackage" xml:space="preserve"><value>No newer package in this catalog</value></data>
+  <data name="DrvC_OpenSupport" xml:space="preserve"><value>Open official support</value></data>
+  <data name="DrvC_OpenIntelAssistant" xml:space="preserve"><value>Open Intel assistant</value></data>
+  <data name="DrvC_CopyModel" xml:space="preserve"><value>Copy model</value></data>
+  <data name="DrvC_ModelCopied" xml:space="preserve"><value>Model copied. Paste it into the official support search.</value></data>
+  <data name="DrvC_CopyFailed" xml:space="preserve"><value>Could not copy the model.</value></data>
+  <data name="DrvC_ComputerSupport" xml:space="preserve"><value>Computer support</value></data>
+  <data name="DrvC_OemSupport" xml:space="preserve"><value>Packages from the computer manufacturer, including drivers customized for this model.</value></data>
+  <data name="DrvC_BoardSupport" xml:space="preserve"><value>Audio, network, and other packages for the motherboard model. Select the model on the official support site.</value></data>
+  <data name="DrvC_IntelSupport" xml:space="preserve"><value>Intel Driver &amp; Support Assistant. For computers with customized drivers, check the computer manufacturer's support first.</value></data>
+  <data name="DrvC_DownloadOpen" xml:space="preserve"><value>Download and open installer</value></data>
+  <data name="DrvC_DownloadAssistant" xml:space="preserve"><value>Download AMD assistant</value></data>
+  <data name="DrvC_DetectedByAssistant" xml:space="preserve"><value>Identified by the official assistant</value></data>
+  <data name="DrvC_ReviewOfficial" xml:space="preserve"><value>Review official installer</value></data>
+  <data name="DrvC_Source" xml:space="preserve"><value>Source</value></data>
+  <data name="DrvC_InstalledVersion" xml:space="preserve"><value>Installed version</value></data>
+  <data name="DrvC_AvailableVersion" xml:space="preserve"><value>Available version</value></data>
+  <data name="DrvC_ManufacturerInstallHint" xml:space="preserve"><value>LinkFlow downloads the official installer and verifies its signature. Installation and license terms continue in the manufacturer's window. LinkFlow then reads the version again. Opening the installer does not confirm installation.</value></data>
+  <data name="DrvC_OperationBusy" xml:space="preserve"><value>Finish following the current installation before starting another one.</value></data>
+  <data name="DrvC_StageReview" xml:space="preserve"><value>1 · Review</value></data>
+  <data name="DrvC_StageDownload" xml:space="preserve"><value>2 · Download and signature</value></data>
+  <data name="DrvC_StageExternal" xml:space="preserve"><value>3 · Manufacturer installer</value></data>
+  <data name="DrvC_StageInstall" xml:space="preserve"><value>Windows Update installation</value></data>
+  <data name="DrvC_StageVerify" xml:space="preserve"><value>4 · Version verification</value></data>
+  <data name="DrvC_StageResult" xml:space="preserve"><value>Result</value></data>
+  <data name="DrvC_VerifyingVersion" xml:space="preserve"><value>Reading the drivers and package version again…</value></data>
+  <data name="DrvC_VersionConfirmed" xml:space="preserve"><value>Version {0} confirmed in the inventory.</value></data>
+  <data name="DrvC_VerificationPending" xml:space="preserve"><value>The expected version has not been confirmed. Complete and close the installer, then select Finished in manufacturer or check again.</value></data>
+  <data name="DrvC_VerificationRestart" xml:space="preserve"><value>The installer reported that a restart is required. Check the version again after restarting Windows.</value></data>
+  <data name="DrvC_VerifyAgain" xml:space="preserve"><value>Check again</value></data>
+  <data name="DrvC_FinishedInManufacturer" xml:space="preserve"><value>Finished in manufacturer</value></data>
+  <data name="DrvC_RestartSettings" xml:space="preserve"><value>Windows restart options</value></data>
+  <data name="DrvC_SimulationPending" xml:space="preserve"><value>Demo: no installer was opened and no driver was changed. Verification remains pending.</value></data>
+  <data name="DrvC_AssistantPending" xml:space="preserve"><value>The assistant selects packages without reporting a target version to LinkFlow. Complete and close the manufacturer's window, then select Finished in manufacturer. The inventory will refresh without claiming automatic success.</value></data>
+  <data name="DrvC_VerificationUnconfirmed" xml:space="preserve"><value>Follow-up ended; the version was not confirmed. You can check again after completing the installer or restarting Windows.</value></data>
+  <data name="DrvC_PreviewLicense" xml:space="preserve"><value>Demo terms for inspecting the review. No actual license will be accepted and no driver will be installed in this capture.</value></data>
 </root>

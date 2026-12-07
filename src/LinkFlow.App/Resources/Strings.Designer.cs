@@ -2906,6 +2906,690 @@ namespace LinkFlow.App.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Assistente oficial disponível.
+        /// </summary>
+        public static string DrvC_AssistantAvailable {
+            get {
+                return ResourceManager.GetString("DrvC_AssistantAvailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to O assistente escolhe os pacotes e não informa uma versão-alvo ao LinkFlow. Conclua e feche a janela do fabricante e selecione Concluí no fabricante. O inventário será atualizado sem afirmar sucesso automático..
+        /// </summary>
+        public static string DrvC_AssistantPending {
+            get {
+                return ResourceManager.GetString("DrvC_AssistantPending", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} com aviso do Windows.
+        /// </summary>
+        public static string DrvC_AttentionCount {
+            get {
+                return ResourceManager.GetString("DrvC_AttentionCount", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Versão disponível.
+        /// </summary>
+        public static string DrvC_AvailableVersion {
+            get {
+                return ResourceManager.GetString("DrvC_AvailableVersion", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Áudio, rede e demais pacotes para o modelo da placa-mãe. Selecione o modelo no suporte oficial..
+        /// </summary>
+        public static string DrvC_BoardSupport {
+            get {
+                return ResourceManager.GetString("DrvC_BoardSupport", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Categoria.
+        /// </summary>
+        public static string DrvC_Category {
+            get {
+                return ResourceManager.GetString("DrvC_Category", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Verificação concluída às {0}. Revise os pacotes encontrados..
+        /// </summary>
+        public static string DrvC_CheckFinished {
+            get {
+                return ResourceManager.GetString("DrvC_CheckFinished", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Verificando fabricantes e Windows Update….
+        /// </summary>
+        public static string DrvC_Checking {
+            get {
+                return ResourceManager.GetString("DrvC_Checking", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Verificação parcial às {0}. Algumas fontes ficaram indisponíveis..
+        /// </summary>
+        public static string DrvC_CheckPartial {
+            get {
+                return ResourceManager.GetString("DrvC_CheckPartial", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Não foi possível concluir todas as consultas.
+        /// </summary>
+        public static string DrvC_CheckUnavailable {
+            get {
+                return ResourceManager.GetString("DrvC_CheckUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Verificar atualizações.
+        /// </summary>
+        public static string DrvC_CheckUpdates {
+            get {
+                return ResourceManager.GetString("DrvC_CheckUpdates", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Suporte do computador.
+        /// </summary>
+        public static string DrvC_ComputerSupport {
+            get {
+                return ResourceManager.GetString("DrvC_ComputerSupport", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Conclua na janela do fabricante.
+        /// </summary>
+        public static string DrvC_ContinueWithManufacturer {
+            get {
+                return ResourceManager.GetString("DrvC_ContinueWithManufacturer", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Não foi possível copiar o modelo..
+        /// </summary>
+        public static string DrvC_CopyFailed {
+            get {
+                return ResourceManager.GetString("DrvC_CopyFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Copiar modelo.
+        /// </summary>
+        public static string DrvC_CopyModel {
+            get {
+                return ResourceManager.GetString("DrvC_CopyModel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Identificada pelo assistente oficial.
+        /// </summary>
+        public static string DrvC_DetectedByAssistant {
+            get {
+                return ResourceManager.GetString("DrvC_DetectedByAssistant", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to O Windows informou um problema · código {0}.
+        /// </summary>
+        public static string DrvC_DeviceProblem {
+            get {
+                return ResourceManager.GetString("DrvC_DeviceProblem", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Baixar assistente AMD.
+        /// </summary>
+        public static string DrvC_DownloadAssistant {
+            get {
+                return ResourceManager.GetString("DrvC_DownloadAssistant", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Baixar e abrir instalador.
+        /// </summary>
+        public static string DrvC_DownloadOpen {
+            get {
+                return ResourceManager.GetString("DrvC_DownloadOpen", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Fornecedor do driver.
+        /// </summary>
+        public static string DrvC_DriverProvider {
+            get {
+                return ResourceManager.GetString("DrvC_DriverProvider", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Concluí no fabricante.
+        /// </summary>
+        public static string DrvC_FinishedInManufacturer {
+            get {
+                return ResourceManager.GetString("DrvC_FinishedInManufacturer", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Agrupar por.
+        /// </summary>
+        public static string DrvC_GroupBy {
+            get {
+                return ResourceManager.GetString("DrvC_GroupBy", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Versão instalada.
+        /// </summary>
+        public static string DrvC_InstalledVersion {
+            get {
+                return ResourceManager.GetString("DrvC_InstalledVersion", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Intel Driver &amp; Support Assistant. Em computadores com drivers personalizados, consulte primeiro o fabricante do computador..
+        /// </summary>
+        public static string DrvC_IntelSupport {
+            get {
+                return ResourceManager.GetString("DrvC_IntelSupport", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} de {1} dispositivos · {2} grupos.
+        /// </summary>
+        public static string DrvC_InventorySummary {
+            get {
+                return ResourceManager.GetString("DrvC_InventorySummary", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Fontes oficiais para o hardware detectado. Copie o modelo quando o site solicitar. Assistente disponível não significa atualização encontrada..
+        /// </summary>
+        public static string DrvC_ManufacturerHint {
+            get {
+                return ResourceManager.GetString("DrvC_ManufacturerHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to O LinkFlow baixa e verifica a assinatura do instalador oficial. A instalação e os termos continuam na janela do fabricante. Depois, o LinkFlow consulta novamente a versão. Abrir o instalador não confirma a instalação..
+        /// </summary>
+        public static string DrvC_ManufacturerInstallHint {
+            get {
+                return ResourceManager.GetString("DrvC_ManufacturerInstallHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Fabricantes: consultando catálogos oficiais….
+        /// </summary>
+        public static string DrvC_ManufacturersChecking {
+            get {
+                return ResourceManager.GetString("DrvC_ManufacturersChecking", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Fabricantes: ainda não consultados.
+        /// </summary>
+        public static string DrvC_ManufacturersNotChecked {
+            get {
+                return ResourceManager.GetString("DrvC_ManufacturersNotChecked", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Driver não instalado · código 28.
+        /// </summary>
+        public static string DrvC_MissingDriver {
+            get {
+                return ResourceManager.GetString("DrvC_MissingDriver", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Modelo copiado. Cole na busca do suporte oficial..
+        /// </summary>
+        public static string DrvC_ModelCopied {
+            get {
+                return ResourceManager.GetString("DrvC_ModelCopied", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Placa-mãe e chipset.
+        /// </summary>
+        public static string DrvC_MotherboardChipset {
+            get {
+                return ResourceManager.GetString("DrvC_MotherboardChipset", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Rede e Bluetooth.
+        /// </summary>
+        public static string DrvC_NetworkBluetooth {
+            get {
+                return ResourceManager.GetString("DrvC_NetworkBluetooth", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sem pacote mais recente neste catálogo.
+        /// </summary>
+        public static string DrvC_NoNewerPackage {
+            get {
+                return ResourceManager.GetString("DrvC_NoNewerPackage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Nenhum pacote novo nas fontes consultadas.
+        /// </summary>
+        public static string DrvC_NoPackages {
+            get {
+                return ResourceManager.GetString("DrvC_NoPackages", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Assistentes e fontes que exigem consulta manual continuam disponíveis em Fabricantes..
+        /// </summary>
+        public static string DrvC_NoPackagesHint {
+            get {
+                return ResourceManager.GetString("DrvC_NoPackagesHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to O inventário é lido localmente. Verifique as fontes oficiais para encontrar novos pacotes..
+        /// </summary>
+        public static string DrvC_NotChecked {
+            get {
+                return ResourceManager.GetString("DrvC_NotChecked", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Pacotes do fabricante do computador, incluindo drivers personalizados para este modelo..
+        /// </summary>
+        public static string DrvC_OemSupport {
+            get {
+                return ResourceManager.GetString("DrvC_OemSupport", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Pacotes oficiais disponíveis.
+        /// </summary>
+        public static string DrvC_OfficialPackages {
+            get {
+                return ResourceManager.GetString("DrvC_OfficialPackages", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Consulta no suporte oficial.
+        /// </summary>
+        public static string DrvC_OfficialSupport {
+            get {
+                return ResourceManager.GetString("DrvC_OfficialSupport", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Acessar assistente Intel.
+        /// </summary>
+        public static string DrvC_OpenIntelAssistant {
+            get {
+                return ResourceManager.GetString("DrvC_OpenIntelAssistant", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Abrir suporte oficial.
+        /// </summary>
+        public static string DrvC_OpenSupport {
+            get {
+                return ResourceManager.GetString("DrvC_OpenSupport", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Conclua o acompanhamento da instalação em andamento antes de iniciar outra..
+        /// </summary>
+        public static string DrvC_OperationBusy {
+            get {
+                return ResourceManager.GetString("DrvC_OperationBusy", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Outros.
+        /// </summary>
+        public static string DrvC_Other {
+            get {
+                return ResourceManager.GetString("DrvC_Other", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Outros dispositivos e assistentes oficiais → Fabricantes.
+        /// </summary>
+        public static string DrvC_OtherManufacturers {
+            get {
+                return ResourceManager.GetString("DrvC_OtherManufacturers", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Pacote disponível no catálogo oficial.
+        /// </summary>
+        public static string DrvC_PackageAvailable {
+            get {
+                return ResourceManager.GetString("DrvC_PackageAvailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Uma fonte indisponível não confirma que o dispositivo está atualizado. Tente novamente ou consulte o suporte oficial..
+        /// </summary>
+        public static string DrvC_PartialHint {
+            get {
+                return ResourceManager.GetString("DrvC_PartialHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Termos de demonstração para inspecionar a revisão. Nenhuma licença real será aceita e nenhum driver será instalado nesta captura..
+        /// </summary>
+        public static string DrvC_PreviewLicense {
+            get {
+                return ResourceManager.GetString("DrvC_PreviewLicense", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to consulta concluída.
+        /// </summary>
+        public static string DrvC_QueryComplete {
+            get {
+                return ResourceManager.GetString("DrvC_QueryComplete", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to resultados parciais.
+        /// </summary>
+        public static string DrvC_QueryPartial {
+            get {
+                return ResourceManager.GetString("DrvC_QueryPartial", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Pronto para verificar.
+        /// </summary>
+        public static string DrvC_ReadyToCheck {
+            get {
+                return ResourceManager.GetString("DrvC_ReadyToCheck", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Use Verificar atualizações. Os instalados e o suporte dos fabricantes já podem ser consultados sem essa busca..
+        /// </summary>
+        public static string DrvC_ReadyToCheckHint {
+            get {
+                return ResourceManager.GetString("DrvC_ReadyToCheckHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Opções de reinício do Windows.
+        /// </summary>
+        public static string DrvC_RestartSettings {
+            get {
+                return ResourceManager.GetString("DrvC_RestartSettings", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Revisar instalador oficial.
+        /// </summary>
+        public static string DrvC_ReviewOfficial {
+            get {
+                return ResourceManager.GetString("DrvC_ReviewOfficial", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Demonstração: nenhum instalador foi aberto e nenhum driver foi alterado. A confirmação permanece pendente..
+        /// </summary>
+        public static string DrvC_SimulationPending {
+            get {
+                return ResourceManager.GetString("DrvC_SimulationPending", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Origem.
+        /// </summary>
+        public static string DrvC_Source {
+            get {
+                return ResourceManager.GetString("DrvC_Source", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Consulta indisponível.
+        /// </summary>
+        public static string DrvC_SourceUnavailable {
+            get {
+                return ResourceManager.GetString("DrvC_SourceUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to 2 · Download e assinatura.
+        /// </summary>
+        public static string DrvC_StageDownload {
+            get {
+                return ResourceManager.GetString("DrvC_StageDownload", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to 3 · Instalador do fabricante.
+        /// </summary>
+        public static string DrvC_StageExternal {
+            get {
+                return ResourceManager.GetString("DrvC_StageExternal", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Instalação pelo Windows Update.
+        /// </summary>
+        public static string DrvC_StageInstall {
+            get {
+                return ResourceManager.GetString("DrvC_StageInstall", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Resultado.
+        /// </summary>
+        public static string DrvC_StageResult {
+            get {
+                return ResourceManager.GetString("DrvC_StageResult", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to 1 · Revisão.
+        /// </summary>
+        public static string DrvC_StageReview {
+            get {
+                return ResourceManager.GetString("DrvC_StageReview", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to 4 · Verificação de versão.
+        /// </summary>
+        public static string DrvC_StageVerify {
+            get {
+                return ResourceManager.GetString("DrvC_StageVerify", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to O caminho certo para atualizar cada dispositivo..
+        /// </summary>
+        public static string DrvC_Subtitle {
+            get {
+                return ResourceManager.GetString("DrvC_Subtitle", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Dispositivo não identificado.
+        /// </summary>
+        public static string DrvC_UnknownDevice {
+            get {
+                return ResourceManager.GetString("DrvC_UnknownDevice", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Fornecedor não informado.
+        /// </summary>
+        public static string DrvC_UnknownProvider {
+            get {
+                return ResourceManager.GetString("DrvC_UnknownProvider", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to USB e periféricos.
+        /// </summary>
+        public static string DrvC_UsbPeripherals {
+            get {
+                return ResourceManager.GetString("DrvC_UsbPeripherals", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to A versão esperada ainda não foi confirmada. Conclua e feche o instalador, depois clique em Concluí no fabricante ou verifique novamente..
+        /// </summary>
+        public static string DrvC_VerificationPending {
+            get {
+                return ResourceManager.GetString("DrvC_VerificationPending", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to O instalador informou reinício necessário. Confira a versão novamente depois de reiniciar o Windows..
+        /// </summary>
+        public static string DrvC_VerificationRestart {
+            get {
+                return ResourceManager.GetString("DrvC_VerificationRestart", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Acompanhamento encerrado; a versão não foi confirmada. Você pode verificar novamente depois de concluir o instalador ou reiniciar o Windows..
+        /// </summary>
+        public static string DrvC_VerificationUnconfirmed {
+            get {
+                return ResourceManager.GetString("DrvC_VerificationUnconfirmed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Verificar novamente.
+        /// </summary>
+        public static string DrvC_VerifyAgain {
+            get {
+                return ResourceManager.GetString("DrvC_VerifyAgain", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Consultando novamente os drivers e a versão do pacote….
+        /// </summary>
+        public static string DrvC_VerifyingVersion {
+            get {
+                return ResourceManager.GetString("DrvC_VerifyingVersion", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Versão {0} confirmada no inventário..
+        /// </summary>
+        public static string DrvC_VersionConfirmed {
+            get {
+                return ResourceManager.GetString("DrvC_VersionConfirmed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Versão não informada.
+        /// </summary>
+        public static string DrvC_VersionUnknown {
+            get {
+                return ResourceManager.GetString("DrvC_VersionUnknown", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Windows Update: ainda não consultado.
+        /// </summary>
+        public static string DrvC_WindowsNotChecked {
+            get {
+                return ResourceManager.GetString("DrvC_WindowsNotChecked", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Revise cada oferta. O Windows verifica novamente sua disponibilidade antes de instalar..
+        /// </summary>
+        public static string DrvC_WindowsOffersHint {
+            get {
+                return ResourceManager.GetString("DrvC_WindowsOffersHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to 1 selecionada.
         /// </summary>
         public static string Fan_1Selecionada {

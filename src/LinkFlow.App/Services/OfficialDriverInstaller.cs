@@ -10,6 +10,20 @@ using LinkFlow.App.Resources;
 namespace LinkFlow.App.Services;
 
 internal readonly record struct DriverDownloadProgress(long Bytes, long? TotalBytes, bool Verifying = false);
+internal sealed record DriverInstallerSession(string OperationId, Task<int?> Completion, Action? ReleaseFiles = null)
+{
+    private int _released;
+    public async Task ReleaseDownloadAsync()
+    {
+        try
+        {
+            if (await Completion.ConfigureAwait(false) == null) return; // Lost tracking is not proof that files are no longer in use.
+            if (Interlocked.Exchange(ref _released, 1) == 0 && ReleaseFiles != null)
+                await Task.Run(ReleaseFiles).ConfigureAwait(false);
+        }
+        catch (Exception error) { Log.Debug($"Limpeza do instalador acompanhado: {error.Message}"); }
+    }
+}
 
 internal static class OfficialDriverInstaller
 {
@@ -37,7 +51,7 @@ internal static class OfficialDriverInstaller
         };
     }
 
-    public static async Task DownloadAndOpenAsync(ManufacturerDriverPackage package, IProgress<DriverDownloadProgress> progress,
+    public static async Task<DriverInstallerSession> DownloadAndOpenAsync(ManufacturerDriverPackage package, IProgress<DriverDownloadProgress> progress,
         CancellationToken cancellationToken)
     {
         Uri url = package.DownloadUrl ?? (package.Publisher == DriverPublisher.Amd
@@ -62,7 +76,7 @@ internal static class OfficialDriverInstaller
                     ?? throw new InvalidOperationException(Strings.Drv_WindowsNaoConseguiuAbrir);
             }
             SystemOperationJournal.Shared.AttachProcess(operationId, process);
-            _ = CleanAfterExitAsync(process, directory, path, operationId);
+            return new(operationId, TrackExitAsync(process, operationId), () => CleanDownload(directory, path));
         }
         catch
         {
@@ -161,8 +175,9 @@ internal static class OfficialDriverInstaller
         }
     }
 
-    private static async Task CleanAfterExitAsync(Process process, string directory, string path, string operationId)
+    private static async Task<int?> TrackExitAsync(Process process, string operationId)
     {
+        int code;
         using (process)
         {
             try { await process.WaitForExitAsync().ConfigureAwait(false); }
@@ -170,12 +185,13 @@ internal static class OfficialDriverInstaller
             {
                 Log.Debug($"Aguardando instalador: {ex.Message}");
                 SystemOperationJournal.Shared.Complete(operationId, WindowsOperationState.Unconfirmed, detail: ex.Message);
-                return;
+                return null;
             }
-            SystemOperationJournal.Shared.Complete(operationId, process.ExitCode == 3010 ? WindowsOperationState.RequiresRestart : WindowsOperationState.ProcessExited,
-                process.ExitCode, "O instalador encerrou. Releia os drivers instalados para verificar a versão; o encerramento pode ser apenas de um lançador.");
+            code = process.ExitCode;
+            SystemOperationJournal.Shared.Complete(operationId, code == 3010 ? WindowsOperationState.RequiresRestart : WindowsOperationState.ProcessExited,
+                code, "O instalador encerrou. Releia os drivers instalados para verificar a versão; o encerramento pode ser apenas de um lançador.");
         }
-        CleanDownload(directory, path);
+        return code;
     }
 
     private static void CleanDownload(string directory, string path)
