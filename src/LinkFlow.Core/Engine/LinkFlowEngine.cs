@@ -26,7 +26,7 @@ public sealed class EngineOptions
     public TimeSpan SpeedReassertInterval { get; set; } = TimeSpan.FromSeconds(30);
     /// <summary>Coalesce normal speed changes; safety transitions bypass this limit.</summary>
     public TimeSpan SpeedApplyMinInterval { get; set; } = TimeSpan.FromMilliseconds(50);
-    public TimeSpan HubRgbMinInterval { get; set; } = TimeSpan.FromMilliseconds(60);
+    public TimeSpan HubRgbMinInterval { get; set; } = RgbFrameClock.DefaultHubMinimum;
     public TimeSpan AuxRgbMinInterval { get; set; } = TimeSpan.FromMilliseconds(100);
     public TimeSpan RamRgbMinInterval { get; set; } = TimeSpan.FromMilliseconds(200);
     public TimeSpan LcdFrameInterval { get; set; } = TimeSpan.FromSeconds(1);
@@ -106,7 +106,8 @@ public sealed class EngineOptions
 /// <list type="bullet">
 /// <item><b>Hub</b>: leitura de RPM/temperaturas do iCUE LINK, aplicação de velocidades e RGB do hub.</item>
 /// <item><b>Sensores</b>: LibreHardwareMonitor (CPU/GPU/RAM), curva automática, modo de segurança e fan da GPU.</item>
-/// <item><b>Periféricos</b>: RGB da GPU, da placa-mãe e dos periféricos, quadros do LCD.</item>
+/// <item><b>Periféricos</b>: RGB da GPU, da placa-mãe e dos periféricos.</item>
+/// <item><b>LCD</b>: composição e envio de quadros por USB.</item>
 /// <item><b>Memórias</b>: RGB dos pentes de memória, na cadência do controlador sem atrasar os outros dispositivos.</item>
 /// <item><b>Snapshot</b>: publica o estado para as interfaces.</item>
 /// </list>
@@ -136,6 +137,7 @@ public sealed partial class LinkFlowEngine : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly SemaphoreSlim _hubSignal = new(0, 1);
     private readonly SemaphoreSlim _sensorSignal = new(0, 1);
+    private readonly SemaphoreSlim _lcdSignal = new(0, 1);
     private readonly SemaphoreSlim _auxSignal = new(0, 1);
     private readonly SemaphoreSlim _ramSignal = new(0, 1);
     private readonly List<Task> _lanes = new();
@@ -182,7 +184,7 @@ public sealed partial class LinkFlowEngine : IDisposable
     private int _lcdRequested;
     private int _forceReconnectHub;
     private int _resumeHub;
-    private int _forceReconnectAux;
+    private int _forceReconnectLcd;
     private int _rescanRgb;
     private long _rgbResyncGeneration;
     private long _lastRgbResyncRequest;
@@ -298,6 +300,7 @@ public sealed partial class LinkFlowEngine : IDisposable
         var ct = _cts.Token;
         _lanes.Add(RunLane("hub", () => HubLoopAsync(ct)));
         _lanes.Add(RunLane("sensores", () => SensorLoopAsync(ct)));
+        _lanes.Add(RunLane("LCD", () => LcdLoopAsync(ct)));
         _lanes.Add(RunLane("periféricos", () => AuxLoopAsync(ct)));
         _lanes.Add(RunLane("memórias", () => RamLoopAsync(ct)));
         _lanes.Add(RunLane("snapshot", () => PublishLoopAsync(ct)));
@@ -380,6 +383,7 @@ public sealed partial class LinkFlowEngine : IDisposable
         MarkConfigurationPending(updated.Revision);
         Signal(_hubSignal);
         Signal(_sensorSignal);
+        Signal(_lcdSignal);
         Signal(_auxSignal);
         Signal(_ramSignal);
         if (_store != null) _saveTimer.Change(_opt.SaveDebounce, Timeout.InfiniteTimeSpan);
@@ -396,8 +400,7 @@ public sealed partial class LinkFlowEngine : IDisposable
     public void RequestLcdFrame()
     {
         Interlocked.Exchange(ref _lcdRequested, 1);
-        Signal(_auxSignal);
-        Signal(_ramSignal);
+        Signal(_lcdSignal);
     }
 
     private long _lastResume;
@@ -422,12 +425,13 @@ public sealed partial class LinkFlowEngine : IDisposable
         InvalidateAcquisitionsForResume();
         Interlocked.Exchange(ref _resumeHub, 1);
         Interlocked.Exchange(ref _forceReconnectHub, 1);
-        Interlocked.Exchange(ref _forceReconnectAux, 1);
+        Interlocked.Exchange(ref _forceReconnectLcd, 1);
         Interlocked.Increment(ref _rgbVersion);
         Interlocked.Increment(ref _gpuFanVersion);
         RequestRgbResync("retorno da suspensão");
         Signal(_hubSignal);
         Signal(_sensorSignal);
+        Signal(_lcdSignal);
         Signal(_auxSignal);
         Signal(_ramSignal);
     }
@@ -506,11 +510,12 @@ public sealed partial class LinkFlowEngine : IDisposable
         Log.Info("Reatualizando dispositivos a pedido do usuário.");
         lock (_stateLock) _hubStatus = EngineText.Of(EngineTexts.HubSearchingDevices);
         Interlocked.Exchange(ref _forceReconnectHub, 1);
-        Interlocked.Exchange(ref _forceReconnectAux, 1);
+        Interlocked.Exchange(ref _forceReconnectLcd, 1);
         Interlocked.Exchange(ref _rescanRgb, 1);
         Interlocked.Increment(ref _gpuFanVersion);
         Signal(_hubSignal);
         Signal(_sensorSignal);
+        Signal(_lcdSignal);
         Signal(_auxSignal);
         Signal(_ramSignal);
     }
@@ -602,6 +607,8 @@ public sealed partial class LinkFlowEngine : IDisposable
                 Calibration = _calibrationStatus,
                 Fans = _fans.Select(f => SnapshotFan(f, cfg)).ToList(),
                 LcdConnected = _lcdConnected,
+                LcdSendFps = _lcdSendFps,
+                LcdWriteMs = _lcdWriteMs,
                 GpuRgbControl = gpuControl,
                 GpuRgbAvailable = gpuControl?.ControlAvailable ?? _gpuRgb.IsAvailable,
                 GpuRgbRetrying = cfg.Rgb.SyncGpu && (gpuControl?.InitializationRetryNeeded ?? _gpuRgb.NeedsInitializationRetry),

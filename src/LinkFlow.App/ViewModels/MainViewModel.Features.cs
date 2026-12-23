@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows.Input;
 using System.Windows.Threading;
 using LinkFlow.Core;
+using LinkFlow.Core.Ipc;
 using LinkFlow.App.Resources;
 
 namespace LinkFlow.App.ViewModels;
@@ -58,6 +59,7 @@ public partial class MainViewModel
     public ICommand InvertSelectionCommand { get; private set; } = null!;
     public ICommand ClearSelectionCommand { get; private set; } = null!;
     public ICommand ApplyBatchCommand { get; private set; } = null!;
+    public ICommand IdentifyRxCommand { get; private set; } = null!;
     public ICommand LinkSelectedCommand { get; private set; } = null!;
     public ICommand SetGroupCommand { get; private set; } = null!;
     public ICommand ClearGroupCommand { get; private set; } = null!;
@@ -98,6 +100,16 @@ public partial class MainViewModel
         InvertSelectionCommand = new RelayCommand(() => BatchSelect(() => { foreach (var f in Fans) f.IsSelected = !f.IsSelected; }));
         ClearSelectionCommand = new RelayCommand(() => SelectWhere(_ => false));
         ApplyBatchCommand = new RelayCommand(ApplyBatch, () => HasSelection);
+        IdentifyRxCommand = new RelayCommand(() =>
+        {
+            var keys = Selected.Select(f => f.Key).ToArray();
+            _engine.SubmitCommand(new EngineCommandRequest
+            {
+                Kind = PipeProtocol.IdentifyRx,
+                Payload = System.Text.Json.JsonSerializer.SerializeToNode(keys),
+                ExpiresAtUtc = DateTimeOffset.UtcNow.AddSeconds(5)
+            });
+        }, () => SyncHub && HasSelection && Fans.Where(f => f.IsSelected).All(f => f.Model == nameof(LinkDeviceModel.FanRxRgbSeries)));
         LinkSelectedCommand = new RelayCommand(() => SetLinkForSelection(true), () => HasSelection);
         SetGroupCommand = new RelayCommand(SetGroupForSelection, () => HasSelection && !string.IsNullOrWhiteSpace(GroupNameInput));
         ClearGroupCommand = new RelayCommand(() => SetGroupNameForSelection(null), () => HasSelection);

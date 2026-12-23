@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using LinkFlow.Core;
 using LinkFlow.App.Resources;
@@ -10,21 +9,45 @@ namespace LinkFlow.App.Services;
 
 internal enum DriverPublisher { Nvidia, Amd }
 
-internal sealed record ManufacturerDriverPackage(string Title, DriverPublisher Publisher, Uri? DownloadUrl, string? ActionLabel = null)
+internal sealed record ManufacturerDriverPackage(string Title, DriverPublisher Publisher, Uri? DownloadUrl, string? ActionLabel = null,
+    string? InstalledVersion = null, DriverVersionTarget? Target = null)
 {
-    /// <summary>Texto do botão (padrão: "Baixar e instalar", no idioma da interface).</summary>
-    public string Action => ActionLabel ?? Strings.Drv_BaixarInstalar;
+    public string Action => ActionLabel ?? Strings.DrvC_DownloadOpen;
+    public string Source => Publisher == DriverPublisher.Nvidia ? "NVIDIA" : "AMD";
+    public string InstalledText => InstalledVersion ?? Strings.Drv_VersaoInstaladaIndisponivel;
+    public string AvailableText => Target?.Version ?? Strings.DrvC_DetectedByAssistant;
 }
 
-internal sealed record ManufacturerDriverSource(string Device, string Details, Uri? SupportUrl, ManufacturerDriverPackage? Package = null)
+internal sealed record ManufacturerDriverSource(string Device, string Details, Uri? SupportUrl, ManufacturerDriverPackage? Package = null,
+    string Manufacturer = "", ManufacturerDriverState State = ManufacturerDriverState.SupportOnly)
 {
     public string? DownloadLabel => Package?.Action;
+    public bool HasComparablePackage => Package?.Target != null && State == ManufacturerDriverState.PackageAvailable;
+    public string SourceName => Manufacturer.Length > 0 ? Manufacturer : Package?.Source ?? Device;
+    public string StateText => State switch
+    {
+        ManufacturerDriverState.Assistant => Strings.DrvC_AssistantAvailable,
+        ManufacturerDriverState.PackageAvailable => Strings.DrvC_PackageAvailable,
+        ManufacturerDriverState.Current => Strings.DrvC_NoNewerPackage,
+        ManufacturerDriverState.Unavailable => Strings.DrvC_SourceUnavailable,
+        _ => Strings.DrvC_OfficialSupport
+    };
+    public string SiteLabel => SupportUrl?.Host.Contains("intel.com", StringComparison.OrdinalIgnoreCase) == true
+        ? Strings.DrvC_OpenIntelAssistant : Strings.DrvC_OpenSupport;
 }
 
 internal sealed record InstalledDriverEntry(string Name, string Category, string Provider, string Version, string? InfName,
-    DateOnly? Date, string? HardwareId, Uri? SupportUrl)
+    DateOnly? Date, string? HardwareId, Uri? SupportUrl, string? InstanceId = null, int? ProblemCode = null,
+    DriverDeviceGroup Group = DriverDeviceGroup.Other)
 {
     public string? DateText => Date?.ToString("d");
+    public string ProviderGroup => string.IsNullOrWhiteSpace(Provider) ? Strings.DrvC_UnknownProvider : Provider;
+    public string VersionText => Version.Length == 0 ? Strings.DrvC_VersionUnknown :
+        Group == DriverDeviceGroup.Video && Provider.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)
+            ? HardwareSpecs.NvidiaDriver(Version) ?? Version : Version;
+    public bool NeedsAttention => ProblemCode is > 0;
+    public string StatusText => ProblemCode == 28 ? Strings.DrvC_MissingDriver : ProblemCode is > 0
+        ? string.Format(Strings.DrvC_DeviceProblem, ProblemCode) : Version.Length == 0 ? Strings.DrvC_VersionUnknown : string.Empty;
 
     public string Details => string.Join(" · ", new[] { Category, Version, Provider, InfName, DateText is { } date ? string.Format(Strings.Drv_Pacote, date) : null }
         .Where(value => !string.IsNullOrWhiteSpace(value)));
@@ -48,7 +71,19 @@ internal static class ManufacturerDrivers
     public static InstalledDriverInventory ReadInstalled()
     {
         var hardware = HardwareInventory.ReadDriverHardware();
-        return InstalledInventory(hardware, GetBoardSource(hardware.BoardManufacturer, hardware.BoardModel)?.SupportUrl);
+        return ToInventory(hardware);
+    }
+
+    public static ManufacturerDriverSearch ReadLocal() => ReadLocal(HardwareInventory.ReadDriverHardware());
+
+    internal static ManufacturerDriverSearch ReadLocal(DriverHardware hardware)
+    {
+        var sources = hardware.Graphics.Where(gpu => gpu.PciVendor == "10DE")
+            .Select(gpu => NvidiaSite(gpu, Strings.Drv_NVIDIAConsulteCatalogoOficial)).ToList();
+        if (hardware.RyzenProcessor != null || hardware.Graphics.Any(gpu => gpu.PciVendor == "1002"))
+            sources.Add(AmdAssistant(hardware));
+        sources.AddRange(SupportSources(hardware));
+        return new(sources, ToInventory(hardware), hardware.Incomplete);
     }
 
     public static async Task<ManufacturerDriverSearch> SearchAsync()
@@ -72,7 +107,7 @@ internal static class ManufacturerDrivers
                 incomplete = true;
                 Log.Warn($"Catálogo de drivers NVIDIA: {ex.Message}");
                 sources.AddRange(nvidia.Select(gpu => new ManufacturerDriverSource(gpu.Name,
-                    Strings.Drv_ConsultaNVIDIAFalhouAbra, NvidiaSupport)));
+                    Strings.Drv_ConsultaNVIDIAFalhouAbra, NvidiaSupport, Manufacturer: "NVIDIA", State: ManufacturerDriverState.Unavailable)));
             }
         }
 
@@ -82,24 +117,26 @@ internal static class ManufacturerDrivers
         {
             incomplete = true;
             Log.Warn($"Catálogo do chipset AMD: {ex.Message}");
+            sources.Add(new(Strings.Drv_ChipsetRyzen, Strings.DrvC_SourceUnavailable, AmdSupport,
+                Manufacturer: "AMD", State: ManufacturerDriverState.Unavailable));
         }
-        if (chipset != null) sources.Add(chipset);
+        if (chipset != null)
+        {
+            sources.Add(chipset);
+            incomplete |= chipset.State == ManufacturerDriverState.Unavailable;
+        }
 
         var amd = hardware.Graphics.Where(gpu => gpu.PciVendor == "1002").Select(gpu => gpu.Name).ToList();
         if (hardware.RyzenProcessor != null && chipset == null) amd.Add(Strings.Drv_ChipsetRyzen);
         if (amd.Count > 0)
         {
-            var installer = IsWindowsX64 ? new ManufacturerDriverPackage("AMD Auto-Detect", DriverPublisher.Amd, null, Strings.Drv_BaixarAutoDetect) : null;
+            var installer = IsWindowsX64 ? new ManufacturerDriverPackage("AMD Auto-Detect", DriverPublisher.Amd, null, Strings.DrvC_DownloadAssistant) : null;
             sources.Add(new ManufacturerDriverSource(string.Join(" · ", amd),
-                Strings.Drv_AMDAutoDetectIdentifica, AmdSupport, installer));
+                Strings.Drv_AMDAutoDetectIdentifica, AmdSupport, installer, "AMD", ManufacturerDriverState.Assistant));
         }
 
-        if (hardware.HasIntel)
-            sources.Add(new ManufacturerDriverSource(Strings.Drv_DispositivosIntel, "Intel Driver & Support Assistant", IntelSupport));
-
-        var board = GetBoardSource(hardware.BoardManufacturer, hardware.BoardModel);
-        if (board != null) sources.Add(board);
-        return new ManufacturerDriverSearch(sources, InstalledInventory(hardware, board?.SupportUrl), incomplete);
+        sources.AddRange(SupportSources(hardware));
+        return new ManufacturerDriverSearch(sources, ToInventory(hardware), incomplete);
     }
 
     private static async Task<(IReadOnlyList<ManufacturerDriverSource> Sources, bool Incomplete)> ReadNvidiaAsync(IReadOnlyList<GraphicsAdapter> adapters)
@@ -130,7 +167,8 @@ internal static class ManufacturerDrivers
             {
                 incomplete = true;
                 Log.Warn($"Driver de {gpu.Name}: {ex.Message}");
-                results.Add(NvidiaSite(gpu, Strings.Drv_ConsultaNVIDIAFalhouAbra));
+                results.Add(new(gpu.Name, Strings.Drv_ConsultaNVIDIAFalhouAbra, NvidiaSupport,
+                    Manufacturer: "NVIDIA", State: ManufacturerDriverState.Unavailable));
             }
         }
         return (results, incomplete);
@@ -162,9 +200,12 @@ internal static class ManufacturerDrivers
 
             var support = new Uri($"https://www.nvidia.com/en-us/drivers/details/{id}/");
             var package = current == null || current < release
-                ? new ManufacturerDriverPackage($"{name} {version}", DriverPublisher.Nvidia, download)
+                ? new ManufacturerDriverPackage($"{name} {version}", DriverPublisher.Nvidia, download,
+                    InstalledVersion: current == null ? null : FormattableString.Invariant($"{current.Major}.{current.Minor:00}"),
+                    Target: new(DriverPackageKind.NvidiaGraphics, gpu.InstanceId, version!))
                 : null;
-            return new ManufacturerDriverSource(gpu.Name, details, support, package);
+            return new ManufacturerDriverSource(gpu.Name, details, support, package, "NVIDIA",
+                package != null ? ManufacturerDriverState.PackageAvailable : ManufacturerDriverState.Current);
         }
 
         return NvidiaSite(gpu, Strings.Drv_NVIDIANaoRetornouPacote);
@@ -181,40 +222,20 @@ internal static class ManufacturerDrivers
         };
     }
 
-    private static ManufacturerDriverSource NvidiaSite(GraphicsAdapter gpu, string details) => new(gpu.Name, details, NvidiaSupport);
+    private static ManufacturerDriverSource NvidiaSite(GraphicsAdapter gpu, string details) => new(gpu.Name, details, NvidiaSupport, Manufacturer: "NVIDIA");
 
-    private static InstalledDriverInventory InstalledInventory(DriverHardware hardware, Uri? boardSupport) => new(
-        hardware.Devices.Select(device => InstalledEntry(device, boardSupport)).OrderBy(entry => entry.Category).ThenBy(entry => entry.Name).ToArray(),
+    internal static InstalledDriverInventory ToInventory(DriverHardware hardware) => new(
+        hardware.Devices.Select(device => InstalledEntry(device, DriverSupportRouting.Computer(hardware.ComputerManufacturer, hardware.ComputerModel),
+            DriverSupportRouting.Board(hardware.BoardManufacturer))).OrderBy(entry => entry.Group).ThenBy(entry => entry.Name).ToArray(),
         hardware.Incomplete);
 
-    private static InstalledDriverEntry InstalledEntry(InstalledDeviceDriver device, Uri? boardSupport)
+    private static InstalledDriverEntry InstalledEntry(InstalledDeviceDriver device, Uri? computerSupport, Uri? boardSupport)
     {
-        string category = device.DeviceClass.ToUpperInvariant() switch
-        {
-            "DISPLAY" => Strings.Drv_Video,
-            "MEDIA" => Strings.Hw_CatAudio,
-            "BLUETOOTH" => "Bluetooth",
-            "SYSTEM" => Strings.Drv_SistemaChipset,
-            "USB" => "USB",
-            "SCSIADAPTER" or "HDC" => Strings.Dash_Storage,
-            _ when device.Name.Contains("Wi-Fi", StringComparison.OrdinalIgnoreCase) ||
-                   device.Name.Contains("Wireless", StringComparison.OrdinalIgnoreCase) ||
-                   device.Name.Contains("WLAN", StringComparison.OrdinalIgnoreCase) => "Wi-Fi",
-            _ when device.Name.Contains("Ethernet", StringComparison.OrdinalIgnoreCase) ||
-                   device.Name.Contains("GbE", StringComparison.OrdinalIgnoreCase) => "Ethernet",
-            _ => Strings.Dash_Network
-        };
-        string vendor = device.Provider.ToUpperInvariant();
-        Uri? support = vendor switch
-        {
-            _ when vendor.Contains("NVIDIA") => NvidiaSupport,
-            _ when vendor.Contains("ADVANCED MICRO DEVICES") => AmdSupport,
-            _ when vendor.StartsWith("INTEL") => IntelSupport,
-            _ when vendor.Contains("REALTEK") || vendor.Contains("MEDIATEK") => boardSupport,
-            _ => null
-        };
-        return new InstalledDriverEntry(device.Name, category, device.Provider, device.Version, device.InfName,
-            device.DriverDate, device.HardwareId, support);
+        var group = DriverCenter.GroupFor(device.DeviceClass);
+        var support = DriverSupportRouting.Device(device.Provider.Length > 0 ? device.Provider : device.DeviceManufacturer,
+            device.HardwareId ?? device.InstanceId, computerSupport, boardSupport);
+        return new InstalledDriverEntry(device.Name, DriverCenter.GroupTitle(group), device.Provider, device.Version, device.InfName,
+            device.DriverDate, device.HardwareId, support, device.InstanceId, device.ProblemCode, group);
     }
 
     private static bool IsWindowsX64 => OperatingSystem.IsWindowsVersionAtLeast(10) && RuntimeInformation.OSArchitecture == Architecture.X64;
@@ -227,36 +248,44 @@ internal static class ManufacturerDrivers
         return name.StartsWith("NVIDIA ", StringComparison.OrdinalIgnoreCase) ? name[7..].TrimStart() : name;
     }
 
-    private static Version? NvidiaInstalledRelease(string? windowsVersion)
+    internal static Version? NvidiaInstalledRelease(string? windowsVersion)
     {
         if (!Version.TryParse(windowsVersion, out var version) || version.Build < 0 || version.Revision is < 0 or > 9999) return null;
         int release = (version.Build % 10) * 10000 + version.Revision;
         return new Version(release / 100, release % 100);
     }
 
-    private static ManufacturerDriverSource? GetBoardSource(string? manufacturer, string? model)
-    {
-        if (manufacturer == null || model == null) return null;
-        var vendor = manufacturer.ToUpperInvariant();
-        if (vendor.Contains("MICRO-STAR") || vendor == "MSI")
-        {
-            int suffix = model.LastIndexOf(" (MS-", StringComparison.OrdinalIgnoreCase);
-            string url = "https://www.msi.com/support/download/";
-            if (suffix > 0)
-            {
-                string slug = Regex.Replace(model[..suffix].ToUpperInvariant(), "[^A-Z0-9-]+", "-").Trim('-');
-                if (slug.Length > 0) url = $"https://www.msi.com/Motherboard/{slug}/support#driver";
-            }
-            return new ManufacturerDriverSource(model, Strings.Drv_MSIDriversPlacaMae, new Uri(url));
-        }
+    private static ManufacturerDriverSource AmdAssistant(DriverHardware hardware) => new(
+        string.Join(" · ", hardware.Graphics.Where(gpu => gpu.PciVendor == "1002").Select(gpu => gpu.Name)
+            .Concat(hardware.RyzenProcessor == null ? [] : new[] { Strings.Drv_ChipsetRyzen })),
+        Strings.Drv_AMDAutoDetectIdentifica, AmdSupport,
+        IsWindowsX64 ? new("AMD Auto-Detect", DriverPublisher.Amd, null, Strings.DrvC_DownloadAssistant) : null,
+        "AMD", ManufacturerDriverState.Assistant);
 
-        var support = vendor switch
+    private static IEnumerable<ManufacturerDriverSource> SupportSources(DriverHardware hardware)
+    {
+        var computer = DriverSupportRouting.Computer(hardware.ComputerManufacturer, hardware.ComputerModel);
+        var board = DriverSupportRouting.Board(hardware.BoardManufacturer);
+        if (computer != null && computer != board)
+            yield return new(hardware.ComputerModel ?? Strings.DrvC_ComputerSupport, Strings.DrvC_OemSupport,
+                computer, Manufacturer: DriverSupportRouting.Brand(computer));
+        if (board != null)
+            yield return new(hardware.BoardModel ?? Strings.DrvC_MotherboardChipset, Strings.DrvC_BoardSupport,
+                board, Manufacturer: DriverSupportRouting.Brand(board));
+        if (hardware.HasIntel)
+            yield return new(Strings.Drv_DispositivosIntel, Strings.DrvC_IntelSupport, IntelSupport,
+                Manufacturer: "Intel", State: ManufacturerDriverState.Assistant);
+        var peripheral = hardware.Devices.Select(device => new
         {
-            _ when vendor.Contains("ASUSTEK") || vendor == "ASUS" => "https://www.asus.com/support/download-center/",
-            _ when vendor.Contains("GIGABYTE") => "https://www.gigabyte.com/Support",
-            _ when vendor.Contains("ASROCK") => "https://www.asrock.com/support/index.asp?cat=Drivers",
-            _ => null
-        };
-        return support == null ? null : new ManufacturerDriverSource(model, string.Format(Strings.Drv_DriversPlacaMae, manufacturer), new Uri(support));
+            Device = device,
+            Url = DriverSupportRouting.Device(device.Provider.Length > 0 ? device.Provider : device.DeviceManufacturer,
+                device.HardwareId ?? device.InstanceId, computer, board)
+        }).Where(item => item.Url != null && item.Url != board && item.Url != computer &&
+            !item.Url.Host.EndsWith("nvidia.com", StringComparison.OrdinalIgnoreCase) &&
+            !item.Url.Host.EndsWith("amd.com", StringComparison.OrdinalIgnoreCase) &&
+            !item.Url.Host.EndsWith("intel.com", StringComparison.OrdinalIgnoreCase)).GroupBy(item => item.Url);
+        foreach (var group in peripheral)
+            yield return new(string.Join(" · ", group.Select(item => item.Device.Name).Distinct().Take(3)),
+                Strings.DrvC_OfficialSupport, group.Key, Manufacturer: DriverSupportRouting.Brand(group.Key!));
     }
 }

@@ -756,6 +756,8 @@ public partial class App : Application
             await w.ShowHardwareControllersAsync();
         else if (Options.ScreenshotPage == 6 && Options.ScreenshotDetail is { } setupDetail && setupDetail.StartsWith("setup", StringComparison.Ordinal))
             captureWindow = Services.SetupPreview.Open(w, setupDetail, Options.ScreenshotWidth, Options.ScreenshotHeight);
+        else if (Options.ScreenshotPage == 8 && Options.Simulate)
+            captureWindow = w.DriversView.PreparePreview(Options.ScreenshotDetail) ?? w;
         else if (Options.ScreenshotDetail != null)
         {
             w.ViewModel.OpenDetail(Options.ScreenshotDetail);

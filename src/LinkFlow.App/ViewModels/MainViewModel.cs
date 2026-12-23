@@ -27,7 +27,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _isGpuFanAuto;
     private byte _gpuFanPercent;
     private byte _rgbR, _rgbG, _rgbB, _rgbBrightness;
-    private bool _syncHub, _syncLcd, _syncGpu, _syncMotherboard, _syncRam, _syncPeripherals;
+    private bool _syncHub, _syncLcd, _lcdUseLedGamma, _syncGpu, _syncMotherboard, _syncRam, _syncPeripherals;
     private bool _isLcdAutoStream;
 
     public MainViewModel(IEngineClient engine, Dispatcher? dispatcher = null, string? alertHistoryPath = null)
@@ -251,7 +251,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public bool IsLcdConnected => Snapshot.LcdConnected;
     public string LcdStatus => Snapshot.LcdConnected
-        ? Strings.Fan_Display480x480Conectado
+        ? Strings.Fan_Display480x480Conectado + (Snapshot.LcdSendFps is double fps && Snapshot.LcdWriteMs is double ms
+            ? Environment.NewLine + string.Format(Strings.Lcd_TransferRate, fps, ms) : "")
         : Strings.Fan_DisplayLCDNaoEncontrado;
 
     public string MotherboardRgbStatus => !Snapshot.RgbDevicesReady ? Strings.Fan_Detectando :
@@ -447,6 +448,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public bool SyncHub { get => _syncHub; set => SetSync(ref _syncHub, value, (c, v) => c.Rgb.SyncHub = v); }
     public bool SyncLcd { get => _syncLcd; set => SetSync(ref _syncLcd, value, (c, v) => c.Rgb.SyncLcd = v); }
+    public bool LcdUseLedGamma { get => _lcdUseLedGamma; set => SetSync(ref _lcdUseLedGamma, value, (c, v) => c.Rgb.LcdUseLedGamma = v); }
     public bool SyncGpu { get => _syncGpu; set => SetSync(ref _syncGpu, value, (c, v) => c.Rgb.SyncGpu = v); }
     public bool SyncMotherboard { get => _syncMotherboard; set => SetSync(ref _syncMotherboard, value, (c, v) => c.Rgb.SyncMotherboard = v); }
     public bool SyncRam { get => _syncRam; set => SetSync(ref _syncRam, value, (c, v) => c.Rgb.SyncRam = v); }
@@ -515,6 +517,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             RgbBrightness = c.Rgb.Brightness;
             SyncHub = c.Rgb.SyncHub;
             SyncLcd = c.Rgb.SyncLcd;
+            LcdUseLedGamma = c.Rgb.LcdUseLedGamma;
             SyncGpu = c.Rgb.SyncGpu;
             SyncMotherboard = c.Rgb.SyncMotherboard;
             SyncRam = c.Rgb.SyncRam;

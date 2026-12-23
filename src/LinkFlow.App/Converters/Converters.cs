@@ -151,3 +151,15 @@ public sealed class RatioToWidthConverter : IMultiValueConverter
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
         targetTypes.Select(_ => Binding.DoNothing).ToArray();
 }
+
+/// <summary>Retângulo de recorte que acompanha a área realmente disponível, inclusive ao redimensionar.</summary>
+public sealed class SizeToRectConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) =>
+        values.Length >= 2 && values[0] is double width && values[1] is double height &&
+        double.IsFinite(width) && double.IsFinite(height) && width >= 0 && height >= 0
+            ? new Rect(0, 0, width, height) : Rect.Empty;
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        targetTypes.Select(_ => Binding.DoNothing).ToArray();
+}

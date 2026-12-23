@@ -27,7 +27,8 @@ internal static class AmdChipsetDrivers
         if (packages.Length != 1 || !Uri.TryCreate(packages[0].Groups[1].Value, UriKind.Absolute, out var download) ||
             !OfficialDriverInstaller.IsOfficialDownload(DriverPublisher.Amd, download) ||
             !Version.TryParse(packages[0].Groups[2].Value, out var available))
-            return new ManufacturerDriverSource(name, string.Format(Strings.Drv_ConsultePacoteIndicadoWindows, processor), support);
+            return new ManufacturerDriverSource(name, string.Format(Strings.Drv_ConsultePacoteIndicadoWindows, processor), support,
+                Manufacturer: "AMD", State: ManufacturerDriverState.Unavailable);
 
         string version = packages[0].Groups[2].Value;
         var (installedText, installed) = InstalledVersion();
@@ -36,12 +37,14 @@ internal static class AmdChipsetDrivers
         if (installed == available) details += Strings.Drv_VersaoAtual;
         if (installed > available) details += Strings.Drv_VersaoInstaladaMaisRecente;
         var package = installed == null || installed < available
-            ? new ManufacturerDriverPackage($"AMD Chipset {chipset} {version}", DriverPublisher.Amd, download)
+            ? new ManufacturerDriverPackage($"AMD Chipset {chipset} {version}", DriverPublisher.Amd, download,
+                InstalledVersion: installedText, Target: new(DriverPackageKind.AmdChipset, null, version))
             : null;
-        return new ManufacturerDriverSource(name, details, support, package);
+        return new ManufacturerDriverSource(name, details, support, package, "AMD",
+            package != null ? ManufacturerDriverState.PackageAvailable : ManufacturerDriverState.Current);
     }
 
-    private static (string? Text, Version? Version) InstalledVersion()
+    internal static (string? Text, Version? Version) InstalledVersion()
     {
         string? text = null;
         Version? latest = null;

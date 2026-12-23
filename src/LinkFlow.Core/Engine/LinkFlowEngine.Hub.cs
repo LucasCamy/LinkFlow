@@ -17,6 +17,7 @@ public sealed partial class LinkFlowEngine
         long nextDeviceCheck = Stopwatch.GetTimestamp() + Ticks(_hub is IMultiHubSource ? TimeSpan.FromSeconds(1) : _opt.SubDeviceCheckInterval);
         long appliedRgbVersion = -1;
         long attemptedRgbVersion = -1;
+        RxHighlight? previousHighlight = null;
         long reportedSpeedRevision = -1;
         bool pendingHubRgb = false;
         long pendingHubVersion = -1, pendingHubFrame = 0;
@@ -193,6 +194,17 @@ public sealed partial class LinkFlowEngine
                     }
 
                     // 3. RGB do hub (limitado a ~16 atualizações/s durante arrastes e efeitos)
+                    var highlight = Volatile.Read(ref _rxHighlight);
+                    if (highlight != null && (!cfg.Rgb.SyncHub || Environment.TickCount64 >= highlight.Until))
+                    {
+                        Interlocked.CompareExchange(ref _rxHighlight, null, highlight);
+                        highlight = null;
+                    }
+                    if (!ReferenceEquals(previousHighlight, highlight))
+                    {
+                        previousHighlight = highlight;
+                        attemptedRgbVersion = -1;
+                    }
                     bool hubAnimated = cfg.Rgb.SyncHub && cfg.Rgb.IsAnimated;
                     long frame = rgbClock.FrameTime(RgbEffects.Now, rgbInterval);
                     bool nextRgbFrame = hubAnimated && rgbClock.IsDue(frame, rgbInterval);
@@ -211,10 +223,10 @@ public sealed partial class LinkFlowEngine
                             (_hub as IHubRgbStream)?.SelectRgbProgram(rgbVersion);
                             if (rgbRetry) hubRgbHealth.Resent(lastRgbApply);
                             bool ok;
-                            if (hubAnimated)
+                            if (hubAnimated || highlight != null)
                             {
                                 long outputFrame = pendingHubRgb && !streamingRgb ? pendingHubFrame : frame;
-                                ok = SafeCall(() => ApplyHubFrame(cfg.Rgb, outputFrame));
+                                ok = SafeCall(() => ApplyHubFrame(cfg.Rgb, outputFrame, highlight));
                                 pendingHubFrame = outputFrame;
                                 if (ok || streamingRgb) rgbClock.RecordFrame(outputFrame, rgbInterval, Stopwatch.GetElapsedTime(lastRgbApply));
                             }
@@ -489,7 +501,7 @@ public sealed partial class LinkFlowEngine
 
     // ------------------------------------------------------------------ Conexão de dispositivos (USB)
 
-    private int _usbChangedHub, _usbChangedAux;
+    private int _usbChangedHub, _usbChangedLcd;
 
     /// <summary>
     /// Avisado pelo Windows quando algo USB/HID é conectado: hub/LCD reconectam na hora
@@ -503,9 +515,10 @@ public sealed partial class LinkFlowEngine
             {
                 (_factory as IHardwareAdapterSelectionProvider)?.InvalidateDiscovery();
                 Interlocked.Exchange(ref _usbChangedHub, 1);
-                Interlocked.Exchange(ref _usbChangedAux, 1);
+                Interlocked.Exchange(ref _usbChangedLcd, 1);
                 Interlocked.Exchange(ref _rescanRgb, 1);
                 Signal(_hubSignal);
+                Signal(_lcdSignal);
                 Signal(_auxSignal);
                 Signal(_ramSignal);
             };

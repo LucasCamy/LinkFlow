@@ -394,6 +394,9 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <Button Style="{StaticResource ChipButton}" Command="{Binding IdentifyRxCommand}"
+                                            Content="{x:Static r:Strings.Fan_IdentifyRx}" ToolTip="{x:Static r:Strings.Fan_IdentifyRxHint}"
+                                            ToolTipService.ShowOnDisabled="True"/>
                                     <Button Style="{StaticResource ChipButton}" Command="{Binding InvertSelectionCommand}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Style="{StaticResource Icon}" Text="&#xE8AB;" FontSize="12" Margin="0,0,7,0"/>

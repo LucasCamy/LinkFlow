@@ -2,305 +2,246 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:r="clr-namespace:LinkFlow.App.Resources"
-             xmlns:c="clr-namespace:LinkFlow.App.Controls">
+             xmlns:conv="clr-namespace:LinkFlow.App.Converters"
+             IsVisibleChanged="Page_IsVisibleChanged">
     <UserControl.Resources>
+        <conv:SizeToRectConverter x:Key="InstalledListBounds"/>
         <Style x:Key="InstalledDriverRow" TargetType="Expander">
-            <Setter Property="Focusable" Value="False"/>
             <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Expander">
                         <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
                             <StackPanel>
-                                <ToggleButton Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
-                                              IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                              Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
                                               AutomationProperties.Name="{TemplateBinding AutomationProperties.Name}"
-                                              Foreground="{TemplateBinding Foreground}" Cursor="Hand" FocusVisualStyle="{StaticResource FocusRing}">
+                                              Cursor="Hand" FocusVisualStyle="{StaticResource FocusRing}">
                                     <ToggleButton.Template>
                                         <ControlTemplate TargetType="ToggleButton">
-                                            <Border x:Name="Row" Background="Transparent" Padding="16,11">
+                                            <Border x:Name="Row" Background="Transparent" Padding="16,12">
                                                 <DockPanel>
-                                                    <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Text="&#xE70D;"
-                                                               Style="{StaticResource Icon}" Foreground="{StaticResource TextMutedBrush}"
-                                                               FontSize="11" Margin="16,0,0,0"/>
+                                                    <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Text="&#xE70D;" Style="{StaticResource Icon}"
+                                                               Foreground="{StaticResource TextMutedBrush}" FontSize="11" Margin="14,0,0,0"/>
                                                     <ContentPresenter VerticalAlignment="Center"/>
                                                 </DockPanel>
                                             </Border>
                                             <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Row" Property="Background" Value="{StaticResource SurfaceAltBrush}"/>
-                                                </Trigger>
+                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{StaticResource SurfaceAltBrush}"/></Trigger>
                                                 <Trigger Property="IsChecked" Value="True">
                                                     <Setter TargetName="Row" Property="Background" Value="{StaticResource SurfaceAltBrush}"/>
                                                     <Setter TargetName="Arrow" Property="Text" Value="&#xE70E;"/>
-                                                    <Setter TargetName="Arrow" Property="Foreground" Value="{StaticResource AccentBrush}"/>
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
                                     </ToggleButton.Template>
                                 </ToggleButton>
-                                <ContentPresenter x:Name="Details" ContentSource="Content" Margin="16,12,16,14" Visibility="Collapsed"/>
+                                <ContentPresenter x:Name="Details" ContentSource="Content" Margin="16,10,16,14" Visibility="Collapsed"/>
                             </StackPanel>
                         </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsExpanded" Value="True">
-                                <Setter TargetName="Details" Property="Visibility" Value="Visible"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
+                        <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="Details" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+        <DataTemplate x:Key="OfficialPackageTemplate">
+            <Border Style="{StaticResource SystemRow}">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                        <TextBlock Text="{Binding Device}" Style="{StaticResource SystemItemTitle}"/>
+                        <TextBlock Text="{Binding SourceName}" Style="{StaticResource Label}" Foreground="{StaticResource AccentBrush}" Margin="0,3,0,0"/>
+                        <TextBlock Text="{Binding Details}" Style="{StaticResource SystemDetail}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" MaxWidth="205">
+                        <Button Content="{Binding DownloadLabel}" Tag="{Binding Package}" Click="InstallManufacturer_Click"
+                                Style="{StaticResource SystemActionButton}" AutomationProperties.Name="{Binding Package.Title}"/>
+                        <TextBlock Text="{x:Static r:Strings.DrvC_ContinueWithManufacturer}" Style="{StaticResource SystemDetail}" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
     </UserControl.Resources>
 
     <Grid Margin="24,20,24,0" MaxWidth="1160">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-        <StackPanel Margin="0,0,0,18">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,16">
             <TextBlock Text="{x:Static r:Strings.Nav_Drivers}" Style="{StaticResource SystemPageTitle}"/>
-            <TextBlock Text="{x:Static r:Strings.Drv_ConsulteAtualizacoesConfiraVersoes}" Style="{StaticResource SystemDetail}"/>
+            <TextBlock Text="{x:Static r:Strings.DrvC_Subtitle}" Style="{StaticResource SystemDetail}"/>
+            <WrapPanel Margin="0,14,0,0">
+                <Button x:Name="CheckDriversButton" Content="{x:Static r:Strings.DrvC_CheckUpdates}" Click="CheckDrivers_Click" Style="{StaticResource PrimaryButton}"/>
+                <Button Content="{x:Static r:Strings.Drv_AbrirWindowsUpdateConfiguracoes}" Click="OpenUpdate_Click" Style="{StaticResource SystemLinkButton}" Margin="10,0,0,0"/>
+            </WrapPanel>
+            <TextBlock x:Name="ScanStatus" Text="{x:Static r:Strings.DrvC_NotChecked}" Style="{StaticResource SystemDetail}" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"/>
+            <WrapPanel Margin="0,4,0,0">
+                <TextBlock x:Name="OfficialStatus" Text="{x:Static r:Strings.DrvC_ManufacturersNotChecked}" Style="{StaticResource SystemDetail}" Margin="0,0,20,0"/>
+                <TextBlock x:Name="WindowsStatus" Text="{x:Static r:Strings.DrvC_WindowsNotChecked}" Style="{StaticResource SystemDetail}"/>
+            </WrapPanel>
         </StackPanel>
 
-        <TabControl x:Name="DriversTabs" Grid.Row="1" Style="{StaticResource SystemTabs}" SelectedIndex="0">
+        <Border x:Name="ActivityPanel" Grid.Row="1" Style="{StaticResource SystemPanel}" Margin="0,0,0,16" Visibility="Collapsed">
+            <StackPanel>
+                <TextBlock x:Name="ActivityTitle" Style="{StaticResource SystemSectionTitle}"/>
+                <TextBlock x:Name="ActivityStage" Style="{StaticResource Label}" Foreground="{StaticResource AccentBrush}" Margin="0,7,0,0"/>
+                <TextBlock x:Name="ActivityStatus" Style="{StaticResource SystemDetail}" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite"/>
+                <ProgressBar x:Name="DownloadProgress" Height="5" Margin="0,12,0,0" Visibility="Collapsed" BorderThickness="0"
+                             Foreground="{StaticResource AccentBrush}" Background="{StaticResource BgBrush}" AutomationProperties.Name="{x:Static r:Strings.Drv_ProgressoDownload}"/>
+                <WrapPanel Margin="0,10,0,0">
+                    <Button x:Name="CancelDownloadButton" Content="{x:Static r:Strings.Set_CancelarDownload}" Click="CancelDownload_Click" Style="{StaticResource SecondaryButton}" Visibility="Collapsed"/>
+                    <Button x:Name="VerifyInstallationButton" Content="{x:Static r:Strings.DrvC_VerifyAgain}" Click="VerifyInstallation_Click" Style="{StaticResource SecondaryButton}" Visibility="Collapsed" Margin="0,0,8,0"/>
+                    <Button x:Name="FinishManufacturerButton" Content="{x:Static r:Strings.DrvC_FinishedInManufacturer}" Click="FinishManufacturer_Click" Style="{StaticResource SystemLinkButton}" Visibility="Collapsed"/>
+                    <Button x:Name="RestartSettingsButton" Content="{x:Static r:Strings.DrvC_RestartSettings}" Click="OpenUpdate_Click" Style="{StaticResource SystemLinkButton}" Visibility="Collapsed"/>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <TabControl x:Name="DriversTabs" Grid.Row="2" Style="{StaticResource SystemTabs}">
             <TabItem Header="{x:Static r:Strings.Set_Atualizacoes}" Style="{StaticResource SystemTab}">
                 <ScrollViewer Style="{StaticResource SystemScroll}">
                     <StackPanel Margin="0,0,0,24">
-                        <c:AdaptiveUniformGrid MinItemWidth="290" MaxColumns="2" Margin="0,0,-12,0">
-                            <Border Style="{StaticResource SystemPanel}" Margin="0,0,12,12">
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="*"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <DockPanel VerticalAlignment="Top">
-                                        <Border DockPanel.Dock="Left" Style="{StaticResource SystemIconTile}" Margin="0,0,12,0">
-                                            <TextBlock Text="&#xE774;" Style="{StaticResource SystemIcon}"/>
-                                        </Border>
-                                        <StackPanel>
-                                            <TextBlock Text="{x:Static r:Strings.Drv_Fabricantes}" Style="{StaticResource SystemSectionTitle}"/>
-                                            <TextBlock x:Name="ManufacturerStatus" Text="{x:Static r:Strings.Drv_ConsulteFontesOficiaisPecas}"
-                                                       Style="{StaticResource SystemDetail}" AutomationProperties.LiveSetting="Polite"/>
-                                        </StackPanel>
-                                    </DockPanel>
-                                    <StackPanel Grid.Row="1" Margin="0,16,0,0">
-                                        <WrapPanel>
-                                            <Button x:Name="SearchManufacturersButton" Content="{x:Static r:Strings.Drv_BuscarFabricantes}" Click="SearchManufacturers_Click"
-                                                    Style="{StaticResource PrimaryButton}"/>
-                                            <Button x:Name="CancelDownloadButton" Content="{x:Static r:Strings.Set_CancelarDownload}" Click="CancelDownload_Click"
-                                                    Style="{StaticResource SecondaryButton}" Visibility="Collapsed" Margin="8,0,0,0"/>
-                                        </WrapPanel>
-                                        <ProgressBar x:Name="DownloadProgress" Height="5" Margin="0,12,0,0" Visibility="Collapsed"
-                                                     Foreground="{StaticResource AccentBrush}" Background="{StaticResource BgBrush}"
-                                                     BorderThickness="0" AutomationProperties.Name="{x:Static r:Strings.Drv_ProgressoDownload}"/>
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-
-                            <Border Style="{StaticResource SystemPanel}" Margin="0,0,12,12">
-                                <Grid x:Name="DriverForm">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="*"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <DockPanel VerticalAlignment="Top">
-                                        <Border DockPanel.Dock="Left" Style="{StaticResource SystemIconTile}" Margin="0,0,12,0">
-                                            <TextBlock Text="&#xECAA;" Style="{StaticResource SystemIcon}"/>
-                                        </Border>
-                                        <StackPanel>
-                                            <TextBlock Text="{x:Static r:Strings.Drv_WindowsUpdate}" Style="{StaticResource SystemSectionTitle}"/>
-                                            <TextBlock x:Name="DriverStatus" Text="{x:Static r:Strings.Drv_ConfiraAtualizacoesWindowsOferece}"
-                                                       Style="{StaticResource SystemDetail}" AutomationProperties.LiveSetting="Polite"/>
-                                        </StackPanel>
-                                    </DockPanel>
-                                    <WrapPanel Grid.Row="1" Margin="0,16,0,0">
-                                        <Button x:Name="SearchUpdatesButton" Content="{x:Static r:Strings.Drv_BuscarAtualizacoes}" Click="Search_Click"
-                                                Style="{StaticResource SecondaryButton}"/>
-                                        <Button Content="{x:Static r:Strings.Drv_Abrir}" Click="OpenUpdate_Click" Style="{StaticResource SystemLinkButton}"
-                                                Margin="6,0,0,0" ToolTip="{x:Static r:Strings.Drv_AbrirWindowsUpdateConfiguracoes}"
-                                                AutomationProperties.Name="{x:Static r:Strings.Drv_AbrirWindowsUpdateConfiguracoes}"/>
-                                    </WrapPanel>
-                                </Grid>
-                            </Border>
-                        </c:AdaptiveUniformGrid>
-
-                        <Border Style="{StaticResource SystemPanel}" Margin="0,4,0,12"
-                                Visibility="{Binding HasItems, ElementName=ManufacturerList, Converter={StaticResource BoolToVis}}">
+                        <Border x:Name="OfficialPackagesPanel" Style="{StaticResource SystemPanel}" Margin="0,0,0,12" Visibility="Collapsed">
                             <StackPanel>
-                                <TextBlock Text="{x:Static r:Strings.Drv_ResultadosFabricantes}" Style="{StaticResource SystemSectionTitle}" Margin="0,0,0,12"/>
-                                <ItemsControl x:Name="ManufacturerList">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Style="{StaticResource SystemRow}">
-                                                <DockPanel>
-                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
-                                                        <Button Content="{x:Static r:Strings.Drv_SiteOficial}" Tag="{Binding}" Click="OpenManufacturer_Click"
-                                                                Style="{StaticResource SystemLinkButton}" Margin="0,0,6,0"
-                                                                Visibility="{Binding SupportUrl, Converter={StaticResource NullToVis}}"
-                                                                AutomationProperties.Name="{Binding Device, StringFormat={x:Static r:Strings.Drv_SiteOficial2}}"/>
-                                                        <Button Content="{Binding DownloadLabel}" Tag="{Binding Package}" Click="InstallManufacturer_Click"
-                                                                Style="{StaticResource SystemActionButton}"
-                                                                Visibility="{Binding Package, Converter={StaticResource NullToVis}}"
-                                                                AutomationProperties.Name="{Binding Package.Title, StringFormat={x:Static r:Strings.Drv_Baixar}}"/>
-                                                    </StackPanel>
-                                                    <StackPanel VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Device}" Style="{StaticResource SystemItemTitle}"/>
-                                                        <TextBlock Text="{Binding Details}" Style="{StaticResource SystemDetail}"/>
-                                                    </StackPanel>
-                                                </DockPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
+                                <TextBlock Text="{x:Static r:Strings.DrvC_OfficialPackages}" Style="{StaticResource SystemSectionTitle}" Margin="0,0,0,10"/>
+                                <ItemsControl x:Name="OfficialPackageList" ItemTemplate="{StaticResource OfficialPackageTemplate}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="WindowsOffersPanel" Style="{StaticResource SystemPanel}" Margin="0,0,0,12" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock Text="{x:Static r:Strings.Drv_OfertasWindowsUpdate}" Style="{StaticResource SystemSectionTitle}"/>
+                                <TextBlock Text="{x:Static r:Strings.DrvC_WindowsOffersHint}" Style="{StaticResource SystemDetail}" Margin="0,3,0,10"/>
+                                <ItemsControl x:Name="WindowsOfferList">
+                                    <ItemsControl.ItemTemplate><DataTemplate>
+                                        <Border Style="{StaticResource SystemRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,14,0">
+                                                    <TextBlock Text="{Binding Title}" Style="{StaticResource SystemItemTitle}"/>
+                                                    <TextBlock Text="{Binding Details}" Style="{StaticResource SystemDetail}"/>
+                                                    <TextBlock Text="{Binding InstallIssue}" Style="{StaticResource SystemDetail}" Foreground="{StaticResource WarningBrush}"/>
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Content="{x:Static r:Strings.Drv_RevisarInstalar}" Tag="{Binding}" Click="InstallWindows_Click"
+                                                        IsEnabled="{Binding CanInstall}" Style="{StaticResource SystemActionButton}" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate></ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
                         </Border>
-
-                        <c:EmptyState x:Name="ManufacturerEmpty" Visibility="Collapsed" Icon="&#xE721;"
-                                      Title="{x:Static r:Strings.Drv_NenhumaFonteOficialEncontrada}"
-                                      Detail="{x:Static r:Strings.Drv_CatalogoNaoTemSite}"/>
-
-                        <c:EmptyState x:Name="DriverEmpty" Visibility="Collapsed" Icon="&#xE73E;"
-                                      Title="{x:Static r:Strings.Drv_TodosDriversEstaoAtualizados}"
-                                      Detail="{x:Static r:Strings.Drv_WindowsUpdateNaoOfereceu}"/>
-
-                        <Border Style="{StaticResource SystemPanel}" Margin="0,4,0,0"
-                                Visibility="{Binding HasItems, ElementName=DriverList, Converter={StaticResource BoolToVis}}">
+                        <Border x:Name="UpdatesEmpty" Style="{StaticResource SystemPanel}">
                             <StackPanel>
-                                <TextBlock Text="{x:Static r:Strings.Drv_OfertasWindowsUpdate}" Style="{StaticResource SystemSectionTitle}" Margin="0,0,0,12"/>
-                                <ItemsControl x:Name="DriverList">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Style="{StaticResource SystemRow}">
-                                                <DockPanel>
-                                                    <Button DockPanel.Dock="Right" Content="{x:Static r:Strings.Drv_RevisarInstalar}" Tag="{Binding}" Click="Install_Click"
-                                                            IsEnabled="{Binding CanInstall}" Style="{StaticResource SystemActionButton}"
-                                                            Margin="14,0,0,0" VerticalAlignment="Center"
-                                                            AutomationProperties.Name="{Binding Title, StringFormat={x:Static r:Strings.Drv_RevisarInstalar2}}"/>
-                                                    <StackPanel VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Title}" Style="{StaticResource SystemItemTitle}"/>
-                                                        <TextBlock Text="{Binding Details}" Style="{StaticResource SystemDetail}"
-                                                                   Visibility="{Binding Details, Converter={StaticResource BoolToVis}}"/>
-                                                        <TextBlock Text="{Binding InstallIssue}" Style="{StaticResource SystemDetail}" Foreground="{StaticResource WarningBrush}"
-                                                                   Visibility="{Binding InstallIssue, Converter={StaticResource BoolToVis}}"/>
-                                                    </StackPanel>
-                                                </DockPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                <TextBlock x:Name="UpdatesEmptyTitle" Text="{x:Static r:Strings.DrvC_ReadyToCheck}" Style="{StaticResource SystemSectionTitle}"/>
+                                <TextBlock x:Name="UpdatesEmptyDetail" Text="{x:Static r:Strings.DrvC_ReadyToCheckHint}" Style="{StaticResource SystemDetail}" Margin="0,6,0,0"/>
                             </StackPanel>
                         </Border>
+                        <Button Content="{x:Static r:Strings.DrvC_OtherManufacturers}" Click="ShowManufacturers_Click" Style="{StaticResource SystemLinkButton}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
             <TabItem Header="{x:Static r:Strings.Drv_Instalados}" Style="{StaticResource SystemTab}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    <Border Style="{StaticResource SystemPanel}" Margin="0,0,8,14">
-                        <StackPanel>
-                            <DockPanel>
-                                <Button x:Name="ReadInstalledButton" DockPanel.Dock="Right" Content="{x:Static r:Strings.Drv_LerDrivers}" Click="ReadInstalled_Click"
-                                        Style="{StaticResource PrimaryButton}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                                <Border DockPanel.Dock="Left" Style="{StaticResource SystemIconTile}" Margin="0,0,12,0">
-                                    <TextBlock Text="&#xE896;" Style="{StaticResource SystemIcon}"/>
-                                </Border>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Static r:Strings.Drv_DriversDestePC}" Style="{StaticResource SystemSectionTitle}"/>
-                                    <TextBlock x:Name="InstalledStatus" Text="{x:Static r:Strings.Drv_LeiaInventarioDispositivosConectados}"
-                                               Style="{StaticResource SystemDetail}" AutomationProperties.LiveSetting="Polite"/>
-                                </StackPanel>
-                            </DockPanel>
-                            <Grid x:Name="InstalledFilterPanel" Margin="0,14,0,0" HorizontalAlignment="Left" Visibility="Collapsed">
-                                <TextBox x:Name="InstalledFilter" Style="{StaticResource SystemSearch}" Width="360"
-                                         Tag="{x:Static r:Strings.Drv_FiltrarDispositivoVersaoOu}" TextChanged="InstalledFilter_Changed"
-                                         AutomationProperties.Name="{x:Static r:Strings.Drv_FiltrarDriversInstalados}"/>
-                            </Grid>
-                        </StackPanel>
+                <Grid Margin="0,0,8,24">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <StackPanel Margin="0,0,0,14">
+                        <WrapPanel>
+                            <Button x:Name="ReadInstalledButton" Content="{x:Static r:Strings.Win_AtualizarLista}" Click="ReadInstalled_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,12,8"/>
+                            <TextBlock Text="{x:Static r:Strings.DrvC_GroupBy}" Style="{StaticResource SystemDetail}" VerticalAlignment="Center" Margin="0,0,8,8"/>
+                            <ComboBox x:Name="InstalledGrouping" SelectedIndex="0" SelectionChanged="InstalledGrouping_Changed" MinWidth="160" Margin="0,0,0,8"
+                                      AutomationProperties.Name="{x:Static r:Strings.DrvC_GroupBy}">
+                                <ComboBoxItem Content="{x:Static r:Strings.DrvC_Category}"/>
+                                <ComboBoxItem Content="{x:Static r:Strings.DrvC_DriverProvider}"/>
+                            </ComboBox>
+                        </WrapPanel>
+                        <TextBox x:Name="InstalledFilter" Style="{StaticResource SystemSearch}" Tag="{x:Static r:Strings.Drv_FiltrarDispositivoVersaoOu}"
+                                 TextChanged="InstalledFilter_Changed" AutomationProperties.Name="{x:Static r:Strings.Drv_FiltrarDriversInstalados}"/>
+                        <TextBlock x:Name="InstalledStatus" Text="{x:Static r:Strings.Drv_LendoDriversDispositivosConectados}" Style="{StaticResource SystemDetail}" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                    <Border Grid.Row="1" Style="{StaticResource SystemPanel}" Padding="0" Visibility="{Binding HasItems, ElementName=InstalledList, Converter={StaticResource BoolToVis}}">
+                        <ItemsControl x:Name="InstalledList" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                      VirtualizingPanel.VirtualizationMode="Standard" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True">
+                            <!-- SystemPanel: raio externo 14 e borda 1. O conteúdo usa o raio interno 13,
+                                 para que o fundo dos grupos não cubra os cantos nem a linha da borda. -->
+                            <ItemsControl.Clip>
+                                <RectangleGeometry RadiusX="13" RadiusY="13">
+                                    <RectangleGeometry.Rect>
+                                        <MultiBinding Converter="{StaticResource InstalledListBounds}" Mode="OneWay">
+                                            <Binding ElementName="InstalledList" Path="ActualWidth"/>
+                                            <Binding ElementName="InstalledList" Path="ActualHeight"/>
+                                        </MultiBinding>
+                                    </RectangleGeometry.Rect>
+                                </RectangleGeometry>
+                            </ItemsControl.Clip>
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.Template><ControlTemplate TargetType="ItemsControl">
+                                <ScrollViewer CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+                            </ControlTemplate></ItemsControl.Template>
+                            <ItemsControl.GroupStyle><GroupStyle>
+                                <GroupStyle.Panel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></GroupStyle.Panel>
+                                <GroupStyle.ContainerStyle><Style TargetType="GroupItem"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="GroupItem">
+                                    <Expander Style="{StaticResource InstalledDriverRow}" Header="{Binding}" AutomationProperties.Name="{Binding Name}">
+                                        <Expander.HeaderTemplate><DataTemplate><DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding ItemCount}" Style="{StaticResource SystemDetail}" Margin="12,0,0,0"/>
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource SystemItemTitle}"/>
+                                        </DockPanel></DataTemplate></Expander.HeaderTemplate>
+                                        <ItemsPresenter/>
+                                    </Expander>
+                                </ControlTemplate></Setter.Value></Setter></Style></GroupStyle.ContainerStyle>
+                            </GroupStyle></ItemsControl.GroupStyle>
+                            <ItemsControl.ItemTemplate><DataTemplate>
+                                <Expander Style="{StaticResource InstalledDriverRow}" Header="{Binding}" AutomationProperties.Name="{Binding Name}">
+                                    <Expander.HeaderTemplate><DataTemplate><Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,12,0">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource SystemItemTitle}"/>
+                                            <TextBlock Text="{Binding ProviderGroup}" Style="{StaticResource SystemDetail}"/>
+                                            <TextBlock Text="{Binding StatusText}" Style="{StaticResource SystemDetail}" Foreground="{StaticResource WarningBrush}"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding VersionText}" Style="{StaticResource SystemDetail}" VerticalAlignment="Center" MaxWidth="160"/>
+                                    </Grid></DataTemplate></Expander.HeaderTemplate>
+                                    <StackPanel>
+                                        <WrapPanel>
+                                            <StackPanel Margin="0,0,24,8" Visibility="{Binding InfName, Converter={StaticResource NullToVis}}"><TextBlock Text="{x:Static r:Strings.Drv_ArquivoINF}" Style="{StaticResource Label}"/><TextBlock Text="{Binding InfName}" Style="{StaticResource SystemDetail}"/></StackPanel>
+                                            <StackPanel Margin="0,0,0,8" Visibility="{Binding Date, Converter={StaticResource NullToVis}}"><TextBlock Text="{x:Static r:Strings.Drv_DataDriver}" Style="{StaticResource Label}"/><TextBlock Text="{Binding DateText}" Style="{StaticResource SystemDetail}"/></StackPanel>
+                                        </WrapPanel>
+                                        <TextBlock Text="{Binding HardwareId}" Style="{StaticResource SystemDetail}"/>
+                                        <WrapPanel Margin="0,8,0,0">
+                                            <Button Content="{x:Static r:Strings.DrvC_OpenSupport}" Tag="{Binding SupportUrl}" Click="OpenInstalledLink_Click" Style="{StaticResource SystemLinkButton}" Visibility="{Binding SupportUrl, Converter={StaticResource NullToVis}}" Margin="0,0,12,0"/>
+                                            <Button Content="{x:Static r:Strings.Drv_CatalogoMicrosoft}" Tag="{Binding CatalogUrl}" Click="OpenInstalledLink_Click" Style="{StaticResource SystemLinkButton}" Visibility="{Binding CatalogUrl, Converter={StaticResource NullToVis}}"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Expander>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </Border>
-
-                    <!-- Centenas de drivers: a lista rola sozinha e só cria as linhas visíveis (virtualização).
-                         Recycling ficaria de fora: reaproveitar linhas levaria o estado aberto do Expander para outro driver. -->
-                    <Border Grid.Row="1" Style="{StaticResource SystemPanel}" Padding="0" Margin="0,0,8,24" VerticalAlignment="Top"
-                            Visibility="{Binding HasItems, ElementName=InstalledList, Converter={StaticResource BoolToVis}}">
-                            <DockPanel>
-                                <DockPanel DockPanel.Dock="Top" Margin="16,11,43,11">
-                                    <TextBlock DockPanel.Dock="Right" Text="{x:Static r:Strings.Drv_Versao}" Style="{StaticResource Label}"/>
-                                    <TextBlock Text="{x:Static r:Strings.Drv_Dispositivo}" Style="{StaticResource Label}"/>
-                                </DockPanel>
-                                <ItemsControl x:Name="InstalledList"
-                                              VirtualizingPanel.IsVirtualizing="True"
-                                              VirtualizingPanel.VirtualizationMode="Standard"
-                                              VirtualizingPanel.ScrollUnit="Pixel"
-                                              ScrollViewer.CanContentScroll="True">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <VirtualizingStackPanel/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.Template>
-                                        <ControlTemplate TargetType="ItemsControl">
-                                            <ScrollViewer CanContentScroll="True" Focusable="False"
-                                                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                                                <ItemsPresenter/>
-                                            </ScrollViewer>
-                                        </ControlTemplate>
-                                    </ItemsControl.Template>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Expander Style="{StaticResource InstalledDriverRow}" Header="{Binding}" AutomationProperties.Name="{Binding Name}">
-                                                <Expander.HeaderTemplate>
-                                                    <DataTemplate>
-                                                        <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Version}" Foreground="{StaticResource TextBrush}"
-                                                                       FontSize="13" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                                                            <StackPanel>
-                                                                <TextBlock Text="{Binding Name}" Style="{StaticResource SystemItemTitle}"/>
-                                                                <TextBlock Style="{StaticResource SystemDetail}"><Run Text="{Binding Category, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Provider, Mode=OneWay}"/></TextBlock>
-                                                            </StackPanel>
-                                                        </DockPanel>
-                                                    </DataTemplate>
-                                                </Expander.HeaderTemplate>
-                                                <StackPanel>
-                                                    <WrapPanel>
-                                                        <StackPanel Margin="0,0,28,8" Visibility="{Binding InfName, Converter={StaticResource NullToVis}}">
-                                                            <TextBlock Text="{x:Static r:Strings.Drv_ArquivoINF}" Style="{StaticResource Label}"/>
-                                                            <TextBlock Text="{Binding InfName}" Style="{StaticResource SystemItemTitle}"/>
-                                                        </StackPanel>
-                                                        <StackPanel Margin="0,0,0,8" Visibility="{Binding Date, Converter={StaticResource NullToVis}}">
-                                                            <TextBlock Text="{x:Static r:Strings.Drv_DataDriver}" Style="{StaticResource Label}"/>
-                                                            <TextBlock Text="{Binding DateText}" Style="{StaticResource SystemItemTitle}"/>
-                                                        </StackPanel>
-                                                    </WrapPanel>
-                                                    <StackPanel Visibility="{Binding HardwareId, Converter={StaticResource NullToVis}}">
-                                                        <TextBlock Text="{x:Static r:Strings.Drv_IDHardware}" Style="{StaticResource Label}"/>
-                                                        <TextBlock Text="{Binding HardwareId}" Style="{StaticResource SystemDetail}"/>
-                                                    </StackPanel>
-                                                    <WrapPanel Margin="-8,6,0,0">
-                                                        <Button Content="{x:Static r:Strings.Drv_SiteOficial}" Tag="{Binding SupportUrl}" Click="OpenInstalledLink_Click"
-                                                                Style="{StaticResource SystemLinkButton}" Margin="0,0,6,0"
-                                                                Visibility="{Binding SupportUrl, Converter={StaticResource NullToVis}}"
-                                                                AutomationProperties.Name="{Binding Name, StringFormat={x:Static r:Strings.Drv_SiteOficial2}}"/>
-                                                        <Button Content="{x:Static r:Strings.Drv_CatalogoMicrosoft}" Tag="{Binding CatalogUrl}" Click="OpenInstalledLink_Click"
-                                                                Style="{StaticResource SystemLinkButton}"
-                                                                Visibility="{Binding CatalogUrl, Converter={StaticResource NullToVis}}"
-                                                                AutomationProperties.Name="{Binding Name, StringFormat={x:Static r:Strings.Drv_CatalogoMicrosoft2}}"/>
-                                                    </WrapPanel>
-                                                </StackPanel>
-                                            </Expander>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </DockPanel>
-                    </Border>
-                    <c:EmptyState x:Name="InstalledEmpty" Grid.Row="1" Visibility="Collapsed" Icon="&#xE721;" VerticalAlignment="Top"
-                                  Title="{x:Static r:Strings.Drv_NenhumDriverCorrespondeFiltro}"
-                                  Detail="{x:Static r:Strings.Drv_TenteNomeDispositivoFabricante}"/>
+                    <TextBlock x:Name="InstalledEmpty" Grid.Row="1" Text="{x:Static r:Strings.Drv_NenhumDriverCorrespondeFiltro}" Style="{StaticResource SystemDetail}" Visibility="Collapsed"/>
                 </Grid>
+            </TabItem>
+
+            <TabItem Header="{x:Static r:Strings.Drv_Fabricantes}" Style="{StaticResource SystemTab}">
+                <ScrollViewer Style="{StaticResource SystemScroll}">
+                    <StackPanel Margin="0,0,0,24">
+                        <TextBlock Text="{x:Static r:Strings.DrvC_ManufacturerHint}" Style="{StaticResource SystemDetail}" Margin="0,0,0,12"/>
+                        <ItemsControl x:Name="ManufacturerList"><ItemsControl.ItemTemplate><DataTemplate>
+                            <Border Style="{StaticResource SystemPanel}" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding SourceName}" Style="{StaticResource SystemSectionTitle}"/>
+                                    <TextBlock Text="{Binding Device}" Style="{StaticResource SystemItemTitle}" Margin="0,5,0,0"/>
+                                    <TextBlock Text="{Binding StateText}" Style="{StaticResource Label}" Foreground="{StaticResource AccentBrush}" Margin="0,6,0,0"/>
+                                    <TextBlock Text="{Binding Details}" Style="{StaticResource SystemDetail}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding SupportUrl.Host}" Style="{StaticResource SystemDetail}" Margin="0,4,0,0"/>
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button Content="{Binding DownloadLabel}" Tag="{Binding Package}" Click="InstallManufacturer_Click" Style="{StaticResource SystemActionButton}"
+                                                IsEnabled="{Binding CanInstallDrivers, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                Visibility="{Binding Package, Converter={StaticResource NullToVis}}" Margin="0,0,10,6"/>
+                                        <Button Content="{Binding SiteLabel}" Tag="{Binding}" Click="OpenManufacturer_Click" Style="{StaticResource SystemLinkButton}"
+                                                Visibility="{Binding SupportUrl, Converter={StaticResource NullToVis}}" Margin="0,0,12,6"/>
+                                        <Button Content="{x:Static r:Strings.DrvC_CopyModel}" Tag="{Binding Device}" Click="CopyModel_Click" Style="{StaticResource SystemLinkButton}" Margin="0,0,0,6"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                        <TextBlock x:Name="ManufacturersEmpty" Text="{x:Static r:Strings.Drv_NenhumaFonteOficialEncontrada}" Style="{StaticResource SystemDetail}" Visibility="Collapsed"/>
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
     </Grid>

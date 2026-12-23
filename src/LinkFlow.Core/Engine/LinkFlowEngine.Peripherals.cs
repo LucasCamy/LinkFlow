@@ -1,10 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Text.Json;
 
 namespace LinkFlow.Core;
 
-/// <summary>Filas de periféricos e memórias: RGB da GPU, placa-mãe, periféricos, RAM e quadros do LCD.</summary>
+/// <summary>Filas de periféricos e memórias: RGB da GPU, placa-mãe, periféricos e RAM.</summary>
 public sealed partial class LinkFlowEngine
 {
     private sealed record GpuRecoveryView(bool Pending, int Attempts, int Step, long? RetryAt, DateTimeOffset? NextUtc);
@@ -46,17 +45,14 @@ public sealed partial class LinkFlowEngine
         Log.Info($"RGB: GPU={(_gpuRgb.IsAvailable ? _gpuRgb.Name : "não detectada")} • Placa-mãe={(_mbRgb.IsAvailable ? _mbRgb.Name : "não detectada")} • RAM={(_ramRgb.IsAvailable ? _ramRgb.Name : "não detectada")} • Periféricos={(_peripheralsRgb.IsAvailable ? _peripheralsRgb.Name : "não detectados")}");
         if (_gpuRgb.Diagnostic is { } initialGpuDiagnostic) Log.Info($"RGB GPU: {initialGpuDiagnostic}");
 
-        using var composer = new LcdComposer(_opt.MediaLibraryOnly);
         var rgbClock = new RgbFrameClock();
         int rgbInterval = RgbFrameClock.IntervalMs(_opt.AuxRgbMinInterval);
-        long appliedRgbVersion = -1, lastRgbApply = 0, nextFrame = 0, nextLcdReconnect = 0;
+        long appliedRgbVersion = -1, lastRgbApply = 0;
         var gpuRecovery = new GpuRgbRecovery(_opt.ReconnectInterval, _opt.RgbSync.ReinitMax, _opt.RgbSync.StableAfter);
         long handledGpuResendVersion = 0, nextGpuResend = 0;
         int gpuResendRemaining = 0;
         var gpuBusy = new GpuBusyEpisode();
         long nextPeripheralRetry = Stopwatch.GetTimestamp() + Ticks(TimeSpan.FromSeconds(30));
-        LcdConfig? lastLcd = null;
-        RgbConfig? lastLcdTheme = null;
 
         // Supervisor de sincronismo: um estado de saúde por dispositivo desta fila (a RAM tem o dela)
         var sync = _opt.RgbSync;
@@ -103,12 +99,6 @@ public sealed partial class LinkFlowEngine
                 if (!cfg.Rgb.SyncGpu) { gpuHealth.Reset(); gpuRecovery.Reset(); }
                 else if (!_gpuRgb.IsAvailable && _gpuRgb.NeedsInitializationRetry) gpuRecovery.Unavailable(now);
 
-                if (Interlocked.Exchange(ref _forceReconnectAux, 0) == 1)
-                {
-                    _lcd.Disconnect();
-                    nextLcdReconnect = 0;
-                }
-
                 // G HUB costuma abrir depois do LinkFlow no logon: tenta os periféricos de novo a cada 30 s
                 if (!_peripheralsRgb.IsAvailable && now >= nextPeripheralRetry)
                 {
@@ -153,19 +143,6 @@ public sealed partial class LinkFlowEngine
                     Interlocked.Increment(ref _rgbVersion);
                     Log.Info($"RGB redetectado: GPU={(_gpuRgb.IsAvailable ? _gpuRgb.Name : "não detectada")} • Placa-mãe={(_mbRgb.IsAvailable ? _mbRgb.Name : "não detectada")} • RAM={(_ramRgb.IsAvailable ? _ramRgb.Name : "não detectada")} • Periféricos={(_peripheralsRgb.IsAvailable ? _peripheralsRgb.Name : "não detectados")}");
                 }
-
-                // Configuração do LCD mudou: novo quadro imediatamente e libera imagens que saíram da lista
-                if (!ReferenceEquals(lastLcd, cfg.Lcd))
-                {
-                    if (lastLcd != null) composer.Prune(cfg.Lcd);
-                    if (lastLcd == null || JsonSerializer.Serialize(lastLcd, Json.Compact) != JsonSerializer.Serialize(cfg.Lcd, Json.Compact))
-                        Interlocked.Exchange(ref _lcdRequested, 1);
-                    lastLcd = cfg.Lcd;
-                    nextFrame = 0;
-                }
-                if (lastLcdTheme == null || !lastLcdTheme.SameLcdThemeAs(cfg.Rgb))
-                    Interlocked.Exchange(ref _lcdRequested, 1);
-                lastLcdTheme = cfg.Rgb;
 
                 // RGB da GPU, placa-mãe e periféricos (a RAM, lenta, tem fila própria)
                 var rgb = cfg.Rgb;
@@ -293,7 +270,6 @@ public sealed partial class LinkFlowEngine
                         _rgbMbRecovering = mbHealth.OutOfSync;
                         _rgbPeripheralsRecovering = periphHealth.OutOfSync;
                     }
-                    // Mudanças do tema são solicitadas acima, inclusive SyncLcd desligado e AutoStream=false.
                 }
 
                 // Episódios encerrados (dispositivo estável de novo): uma linha de recuperação, se a entrada foi registrada
@@ -302,33 +278,6 @@ public sealed partial class LinkFlowEngine
                 PublishGpuRecovery(gpuRecovery, polledAt);
                 foreach (var health in new[] { gpuHealth, mbHealth, periphHealth })
                     if (health.Poll(polledAt) is { } recovered) Log.Info(recovered);
-
-                // LCD
-                if (Interlocked.Exchange(ref _usbChangedAux, 0) == 1) nextLcdReconnect = 0; // algo foi conectado: tenta já
-                if (!_lcd.IsConnected && now >= nextLcdReconnect)
-                {
-                    if (SafeCall(() => _lcd.Connect())) Interlocked.Exchange(ref _lcdRequested, 1);
-                    nextLcdReconnect = now + Ticks(_opt.ReconnectInterval);
-                }
-                lock (_stateLock) _lcdConnected = _lcd.IsConnected;
-
-                bool requested = Interlocked.Exchange(ref _lcdRequested, 0) == 1;
-                if (_lcd.IsConnected && (requested || (cfg.Lcd.AutoStream && now >= nextFrame)))
-                {
-                    var (jpeg, next) = composer.ComposeJpeg(cfg.Lcd, GetSnapshot(), RgbForLcd(cfg.Rgb));
-                    // Métricas: 1 quadro/s (opção do engine); GIFs: o atraso do próprio quadro
-                    bool fast = composer.IsAnimating || (cfg.Lcd.Mode == LcdMode.Media && cfg.Lcd.Media.Count > 1);
-                    var lcdInterval = fast ? next : _opt.LcdFrameInterval;
-                    nextFrame = Stopwatch.GetTimestamp() + Ticks(lcdInterval);
-                    bool ok = _lcd.SendJpegFrame(jpeg);
-                    ReportDeviceCommandResult("lcd", cfg.Revision, ok);
-                    lock (_stateLock)
-                    {
-                        _lcdConnected = _lcd.IsConnected;
-                        _lcdStatus = composer.Status;
-                        _rgbLcdOk = cfg.Rgb.SyncLcd ? ok : null;
-                    }
-                }
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
@@ -339,9 +288,7 @@ public sealed partial class LinkFlowEngine
 
             ControlConfig c2;
             lock (_configLock) c2 = _config;
-            var wait = c2.Lcd.AutoStream && _lcd.IsConnected
-                ? Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), nextFrame)
-                : _opt.TelemetryInterval;
+            var wait = _opt.TelemetryInterval;
             if (Interlocked.Read(ref _rgbVersion) != appliedRgbVersion) wait = Min(wait, _opt.AuxRgbMinInterval);
             if (c2.Rgb.IsAnimated && HasAuxRgb(c2.Rgb))
                 wait = Min(wait, RgbFrameWait(rgbClock, rgbInterval, lastRgbApply, _opt.AuxRgbMinInterval));
@@ -565,21 +512,56 @@ public sealed partial class LinkFlowEngine
     }
 
     private byte[] _hubFrame = Array.Empty<byte>();
+    private sealed record RxHighlight(HashSet<string> Keys, long Until);
+    private RxHighlight? _rxHighlight;
+
+    // Cada RX RGB ocupa 8 LEDs contíguos. Não deduzir deslocamentos depois de outros modelos.
+    private void IdentifyRx(string[] keys)
+    {
+        var selected = keys.ToHashSet(StringComparer.Ordinal);
+        if (keys.Length > 24 || selected.Count != keys.Length || keys.Any(string.IsNullOrWhiteSpace))
+            throw new InvalidDataException("Seleção de ventoinhas inválida.");
+        if (keys.Length > 0)
+        {
+            if (!CurrentRgb.SyncHub) throw new InvalidOperationException("Sincronização do hub desativada.");
+            lock (_stateLock)
+            {
+                if (!_hubConnected || _fans.Select(f => f.HubId).Distinct().Count() != 1 ||
+                    !_fans.TakeWhile(f => f.Model == nameof(LinkDeviceModel.FanRxRgbSeries))
+                        .Select(f => f.Key).ToHashSet(StringComparer.Ordinal).IsSupersetOf(selected))
+                    throw new InvalidDataException("Posição dos LEDs RX não confirmada.");
+            }
+        }
+        Volatile.Write(ref _rxHighlight, keys.Length == 0 ? null : new(selected, Environment.TickCount64 + 30000));
+        Signal(_hubSignal);
+    }
 
     /// <summary>Um quadro do efeito nas ventoinhas: igual em todas, ou espalhado LED a LED pela corrente.</summary>
-    private bool ApplyHubFrame(RgbConfig rgb, long frame)
+    private bool ApplyHubFrame(RgbConfig rgb, long frame, RxHighlight? highlight)
     {
-        if (!rgb.SpreadOnFans)
+        if (highlight == null && (!rgb.IsAnimated || !rgb.SpreadOnFans))
         {
             var o = rgb.OutputFor(RgbTargets.Hub, frame, 0);
             return _hub.SetGlobalRgb(o.R, o.G, o.B, o.Brightness);
         }
 
-        int devices = Math.Max(_hub.SubDevices.Count, 1);
+        var chain = _hub.SubDevices;
+        int devices = Math.Max(chain.Count, 1);
         int leds = Math.Max(devices * CorsairLinkHub.LedsPerDevice, 400);
         if (_hubFrame.Length != leds * 3) _hubFrame = new byte[leds * 3];
         var (_, _, _, brightness) = rgb.Finish(RgbTargets.Hub, 0, 0, 0);
-        for (int i = 0; i < leds; i++)
+        if (!rgb.IsAnimated || !rgb.SpreadOnFans)
+        {
+            var output = rgb.OutputFor(RgbTargets.Hub, frame, 0);
+            brightness = output.Brightness;
+            for (int i = 0; i < _hubFrame.Length; i += 3)
+            {
+                _hubFrame[i] = output.R;
+                _hubFrame[i + 1] = output.G;
+                _hubFrame[i + 2] = output.B;
+            }
+        }
+        else for (int i = 0; i < leds; i++)
         {
             double phase = RgbEffects.LedPhase(rgb.Effect, i, CorsairLinkHub.LedsPerDevice, devices);
             var (r, g, b, level) = RgbEffects.ColorAt(rgb, frame, phase);
@@ -588,15 +570,18 @@ public sealed partial class LinkFlowEngine
             _hubFrame[i * 3 + 1] = (byte)(cg * level);
             _hubFrame[i * 3 + 2] = (byte)(cb * level);
         }
+        if (highlight != null && chain.Select(d => d.HubId).Distinct().Count() == 1)
+        {
+            const int rxBytes = 8 * 3;
+            for (int i = 0; i < chain.Count && chain[i].Model == LinkDeviceModel.FanRxRgbSeries; i++)
+            {
+                if (!highlight.Keys.Contains(FanState.KeyFor(chain[i]))) continue;
+                var pixels = _hubFrame.AsSpan(i * rxBytes, rxBytes);
+                pixels.Clear();
+                for (int j = 0; j < pixels.Length; j += 3) pixels[j] = 255;
+            }
+        }
         return _hub.SetRgbLeds(_hubFrame, brightness);
-    }
-
-    /// <summary>O anel do LCD acompanha a cor do efeito no momento do quadro.</summary>
-    private static RgbConfig RgbForLcd(RgbConfig rgb)
-    {
-        if (!rgb.IsAnimated) return rgb;
-        var (r, g, b, _) = RgbEffects.ColorAt(rgb, RgbEffects.Now);
-        return new RgbConfig { R = r, G = g, B = b, Brightness = rgb.Brightness, SyncLcd = rgb.SyncLcd };
     }
 
     private EngineText BuildRgbStatus(RgbConfig rgb, RgbControlStatus? gpuControl = null)

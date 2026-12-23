@@ -1,23 +1,48 @@
 <Window x:Class="LinkFlow.App.Views.DriverInstallDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:r="clr-namespace:LinkFlow.App.Resources"
-        Title="{x:Static r:Strings.Drv_RevisarInstalacao}" Width="620" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
-        WindowStartupLocation="CenterOwner" Background="{StaticResource BgBrush}"
-        Foreground="{StaticResource TextBrush}" FontFamily="{StaticResource UiFont}">
-    <StackPanel Margin="24">
-        <TextBlock Text="{x:Static r:Strings.Drv_InstalarAtualizacaoDriver}" Style="{StaticResource PageTitle}"/>
-        <TextBlock x:Name="DriverTitle" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,0"/>
-        <TextBlock Text="{x:Static r:Strings.Drv_WindowsUpdateVaiBaixar}"
-                   Style="{StaticResource PageSubtitle}" Margin="0,6,0,0"/>
-        <StackPanel x:Name="LicensePanel" Visibility="Collapsed" Margin="0,16,0,0">
-            <TextBlock Text="{x:Static r:Strings.Drv_TermosLicenca}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6"/>
-            <TextBox x:Name="LicenseText" AutomationProperties.Name="{x:Static r:Strings.Drv_TermosLicenca}" Height="230" IsReadOnly="True"
-                     TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+        xmlns:r="clr-namespace:LinkFlow.App.Resources"
+        Title="{x:Static r:Strings.Drv_RevisarInstalacao}" Width="650" SizeToContent="Height" MaxHeight="740"
+        ResizeMode="CanResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}" FontFamily="{StaticResource UiFont}">
+    <Border Background="{StaticResource BgBrush}" Padding="24">
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="{x:Static r:Strings.DrvC_StageReview}" Style="{StaticResource Label}" Foreground="{StaticResource AccentBrush}"/>
+            <TextBlock x:Name="ReviewTitle" Text="{x:Static r:Strings.Drv_InstalarAtualizacaoDriver}" Style="{StaticResource SystemPageTitle}" Margin="0,6,0,0"/>
         </StackPanel>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-            <Button Content="{x:Static r:Strings.Common_Cancel}" IsCancel="True" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"/>
-            <Button x:Name="ConfirmButton" Content="{x:Static r:Strings.Drv_InstalarDriver}" Click="Confirm_Click" Style="{StaticResource PrimaryButton}"/>
-        </StackPanel>
-    </StackPanel>
+        <ScrollViewer Grid.Row="1" Style="{StaticResource SystemScroll}" MaxHeight="450">
+            <StackPanel>
+                <Border Style="{StaticResource SystemPanel}">
+                    <StackPanel>
+                        <TextBlock x:Name="DriverTitle" Style="{StaticResource SystemSectionTitle}"/>
+                        <TextBlock x:Name="DriverDetails" Style="{StaticResource SystemDetail}" Margin="0,5,0,0"/>
+                        <TextBlock Text="{x:Static r:Strings.DrvC_Source}" Style="{StaticResource Label}" Margin="0,14,0,0"/>
+                        <TextBlock x:Name="DriverSource" Style="{StaticResource SystemItemTitle}"/>
+                        <WrapPanel x:Name="VersionsPanel" Margin="0,14,0,0" Visibility="Collapsed">
+                            <StackPanel Margin="0,0,30,8"><TextBlock Text="{x:Static r:Strings.DrvC_InstalledVersion}" Style="{StaticResource Label}"/><TextBlock x:Name="InstalledVersion" Style="{StaticResource SystemItemTitle}"/></StackPanel>
+                            <StackPanel Margin="0,0,0,8"><TextBlock Text="{x:Static r:Strings.DrvC_AvailableVersion}" Style="{StaticResource Label}"/><TextBlock x:Name="AvailableVersion" Style="{StaticResource SystemItemTitle}"/></StackPanel>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+                <TextBlock x:Name="ModeDescription" Text="{x:Static r:Strings.Drv_WindowsUpdateVaiBaixar}" Style="{StaticResource SystemDetail}" Margin="0,14,0,0"/>
+                <StackPanel x:Name="LicensePanel" Visibility="Collapsed" Margin="0,16,0,0">
+                    <TextBlock Text="{x:Static r:Strings.Drv_TermosLicenca}" Style="{StaticResource SystemSectionTitle}" Margin="0,0,0,6"/>
+                    <TextBox x:Name="LicenseText" AutomationProperties.Name="{x:Static r:Strings.Drv_TermosLicenca}" Height="190" IsReadOnly="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto">
+                        <TextBox.Template><ControlTemplate TargetType="TextBox">
+                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                <ScrollViewer x:Name="PART_ContentHost"/>
+                            </Border>
+                        </ControlTemplate></TextBox.Template>
+                    </TextBox>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+        <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button Content="{x:Static r:Strings.Common_Cancel}" IsCancel="True" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8"/>
+            <Button x:Name="ConfirmButton" Content="{x:Static r:Strings.Drv_InstalarDriver}" Click="Confirm_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,0,8"/>
+        </WrapPanel>
+    </Grid>
+    </Border>
 </Window>

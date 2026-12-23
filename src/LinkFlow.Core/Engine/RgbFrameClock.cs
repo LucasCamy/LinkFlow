@@ -8,6 +8,8 @@ public sealed class RgbFrameClock
     private double? _writeMs;
 
     public const int PeripheralIntervalMs = 50;
+    public static readonly TimeSpan DefaultHubMinimum = TimeSpan.FromMilliseconds(60);
+    public static readonly int DefaultHubIntervalMs = IntervalMs(DefaultHubMinimum);
 
     // Cadências distintas compartilham a mesma origem e coincidem nos múltiplos de 25 ms.
     public static int IntervalMs(TimeSpan minInterval) =>

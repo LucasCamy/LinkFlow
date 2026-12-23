@@ -193,6 +193,7 @@ public sealed partial class RgbConfig
 
     public bool SyncHub { get; set; } = true;
     public bool SyncLcd { get; set; } = true;
+    public bool LcdUseLedGamma { get; set; }
     public bool SyncGpu { get; set; } = true;
     public bool SyncMotherboard { get; set; } = true;
     public bool SyncRam { get; set; } = true;
@@ -234,7 +235,7 @@ public sealed partial class RgbConfig
         (Palette ?? new()).SequenceEqual(o.Palette ?? new());
 
     public bool SameOutputAs(RgbConfig o) => SameColorProgramAs(o) && Brightness == o.Brightness &&
-        SyncHub == o.SyncHub && SyncLcd == o.SyncLcd && SyncGpu == o.SyncGpu &&
+        SyncHub == o.SyncHub && SyncLcd == o.SyncLcd && LcdUseLedGamma == o.LcdUseLedGamma && SyncGpu == o.SyncGpu &&
         SyncMotherboard == o.SyncMotherboard && SyncRam == o.SyncRam && SyncPeripherals == o.SyncPeripherals &&
         SpreadOnFans == o.SpreadOnFans &&
         DeviceBrightness.Count == o.DeviceBrightness.Count && DeviceBrightness.All(kv => o.DeviceBrightness.TryGetValue(kv.Key, out var v) && v == kv.Value);
@@ -262,18 +263,29 @@ public sealed partial class RgbConfig
             other.Brightness * other.DeviceBrightness.GetValueOrDefault(target, (byte)100);
     }
 
-    /// <summary>Programa da cor usado pelo compositor do LCD; brilho, gama e destinos LED não participam.</summary>
+    /// <summary>Programa do tema do LCD. O brilho dos LEDs não altera a legibilidade do painel.</summary>
     public bool SameLcdThemeAs(RgbConfig other)
     {
         if (SyncLcd != other.SyncLcd) return false;
         if (!SyncLcd) return true;
+        if (LcdUseLedGamma != other.LcdUseLedGamma || (LcdUseLedGamma && Math.Abs(LedGamma - other.LedGamma) >= 0.001f))
+            return false;
         bool Constant(RgbConfig value) => value.Effect is RgbEffect.Static or RgbEffect.Breathing;
         (byte R, byte G, byte B) Readable(RgbConfig value) => value.R + value.G + value.B < 60
             ? ((byte)0, (byte)240, (byte)255) : (value.R, value.G, value.B);
-        // Respirar altera só o nível luminoso, que RgbForLcd/Compose não usam na cor do tema.
+        // Respirar altera só a luminosidade dos LEDs. Mantemos a leitura do painel estável.
         if (Constant(this) && Constant(other)) return Readable(this) == Readable(other);
         if (Effect != other.Effect || EffectSpeed != other.EffectSpeed) return false;
         return Effect != RgbEffect.Palette || (Palette ?? new()).SequenceEqual(other.Palette ?? new());
+    }
+
+    /// <summary>Mesma fase da primeira ventoinha. A correção de gama dos LEDs é opcional na tela.</summary>
+    public RgbConfig ForLcd(long timeMs)
+    {
+        if (!SyncLcd || (!LcdUseLedGamma && Effect is RgbEffect.Static or RgbEffect.Breathing)) return this;
+        var (r, g, b, _) = RgbEffects.ColorAt(this, timeMs);
+        if (LcdUseLedGamma) (r, g, b, _) = Finish(RgbTargets.Hub, r, g, b);
+        return new RgbConfig { R = r, G = g, B = b, Brightness = Brightness };
     }
 
     /// <summary>Cor final agora (efeito incluído) para um dispositivo de LED.</summary>
@@ -345,6 +357,12 @@ public sealed partial class LcdMediaItem
 
 public sealed partial class LcdConfig
 {
+    public bool HasAnimatedTheme(RgbConfig rgb) =>
+        rgb.SyncLcd && rgb.Effect is not (RgbEffect.Static or RgbEffect.Breathing) &&
+        (Mode == LcdMode.Media && Media.Count > 0
+            ? MediaOverlay && OverlayMetric != LcdMetric.None
+            : (ShowTelemetry || string.IsNullOrWhiteSpace(BackgroundPath)) && (ShowRing || MainMetric != LcdMetric.None));
+
     public bool AutoStream { get; set; } = true;
 
     /// <summary>

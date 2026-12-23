@@ -17,19 +17,23 @@ internal sealed record HardwareInventoryResult(IReadOnlyList<HardwareComponent> 
         string.Join(" · ", c.Summary.Select(row => $"{row.Label}: {row.Value}")))).ToArray();
 }
 
-internal sealed record GraphicsAdapter(string Name, string? DriverVersion, string? PciVendor);
+internal sealed record GraphicsAdapter(string Name, string? DriverVersion, string? PciVendor, string? InstanceId = null);
 
 internal sealed record InstalledDeviceDriver(string Name, string DeviceClass, string Provider, string Version,
-    string? InfName, DateOnly? DriverDate, string? HardwareId);
+    string? InfName, DateOnly? DriverDate, string? HardwareId, string? InstanceId = null, int? ProblemCode = null,
+    string? DeviceManufacturer = null);
+
+internal sealed record PresentDriverDevice(string InstanceId, string Name, string DeviceClass, string? Manufacturer,
+    string? HardwareId, int? ProblemCode);
 
 internal sealed record DriverHardware(IReadOnlyList<GraphicsAdapter> Graphics, string? BoardManufacturer,
-    string? BoardModel, string? RyzenProcessor, bool HasIntel, IReadOnlyList<InstalledDeviceDriver> Devices, bool Incomplete);
+    string? BoardModel, string? RyzenProcessor, bool HasIntel, IReadOnlyList<InstalledDeviceDriver> Devices, bool Incomplete,
+    string? ComputerManufacturer = null, string? ComputerModel = null);
 
 internal static partial class HardwareInventory
 {
     internal const string StorageScope = @"root\Microsoft\Windows\Storage";
     private const string GraphicsQuery = "SELECT Name, DriverVersion, PNPDeviceID FROM Win32_VideoController";
-    private static readonly string[] DriverClasses = ["DISPLAY", "MEDIA", "NET", "BLUETOOTH", "SYSTEM", "USB", "SCSIADAPTER", "HDC"];
 
     public static DriverHardware ReadDriverHardware()
     {
@@ -47,52 +51,63 @@ internal static partial class HardwareInventory
         }
 
         var graphics = Read(GraphicsQuery, item => new GraphicsAdapter(Text(item, "Name") ?? Strings.Dash_Gpu,
-            Text(item, "DriverVersion"), PciVendor(item))).Where(adapter => adapter.PciVendor != null).Distinct().ToArray();
+            Text(item, "DriverVersion"), PciVendor(item), Text(item, "PNPDeviceID")))
+            .Where(adapter => adapter.PciVendor != null).Distinct().ToArray();
         var board = Read("SELECT Manufacturer, Product FROM Win32_BaseBoard",
             item => (Manufacturer: Text(item, "Manufacturer"), Model: Text(item, "Product"))).FirstOrDefault();
+        var computer = Read("SELECT Manufacturer, Model FROM Win32_ComputerSystem",
+            item => (Manufacturer: Text(item, "Manufacturer"), Model: Text(item, "Model"))).FirstOrDefault();
         var processors = Read("SELECT Manufacturer, Name FROM Win32_Processor",
             item => (Manufacturer: Text(item, "Manufacturer"), Name: Text(item, "Name")));
 
         string? ryzen = processors.Select(cpu => cpu.Name).FirstOrDefault(name => name?.Contains("Ryzen", StringComparison.OrdinalIgnoreCase) == true);
-        bool intel = processors.Any(cpu => cpu.Manufacturer == "GenuineIntel") || graphics.Any(gpu => gpu.PciVendor == "8086") ||
-            Read("SELECT PNPDeviceID FROM Win32_NetworkAdapter WHERE PhysicalAdapter = TRUE", PciVendor).Contains("8086");
+        var present = Read("SELECT DeviceID, Name, PNPClass, Manufacturer, HardwareID, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE Present = TRUE",
+            item => new PresentDriverDevice(Text(item, "DeviceID") ?? string.Empty, Text(item, "Name") ?? Strings.DrvC_UnknownDevice,
+                Text(item, "PNPClass") ?? string.Empty, Text(item, "Manufacturer"), CatalogHardwareId(item["HardwareID"] as string[]),
+                item["ConfigManagerErrorCode"] is { } code ? Convert.ToInt32(code, CultureInfo.InvariantCulture) : null))
+            .Where(device => IsPhysicalDriverDevice(device.InstanceId) && !device.DeviceClass.Equals("Firmware", StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(device => device.InstanceId, StringComparer.OrdinalIgnoreCase).ToArray();
+        var signed = present.Length == 0 ? [] : Read(
+            "SELECT DeviceID, DeviceName, DeviceClass, DriverProviderName, DriverVersion, InfName, DriverDate FROM Win32_PnPSignedDriver",
+            item => new InstalledDeviceDriver(Text(item, "DeviceName") ?? string.Empty, Text(item, "DeviceClass") ?? string.Empty,
+                Text(item, "DriverProviderName") ?? string.Empty, Text(item, "DriverVersion") ?? string.Empty,
+                Text(item, "InfName"), WmiDate(item, "DriverDate"), null, Text(item, "DeviceID")));
+        var devices = MergeDriverInventory(present, signed);
+        bool intel = graphics.Any(gpu => gpu.PciVendor == "8086") || devices.Any(device =>
+            device.DeviceClass.ToUpperInvariant() is "NET" or "BLUETOOTH" &&
+            (device.InstanceId?.Contains("VEN_8086", StringComparison.OrdinalIgnoreCase) == true ||
+             device.InstanceId?.Contains("VID_8087", StringComparison.OrdinalIgnoreCase) == true ||
+             device.Provider.StartsWith("Intel", StringComparison.OrdinalIgnoreCase)));
 
-        var present = Read($"SELECT DeviceID, HardwareID FROM Win32_PnPEntity WHERE Present = TRUE AND ({ClassFilter("PNPClass")})",
-            item => (Id: Text(item, "DeviceID"), HardwareId: CatalogHardwareId(item["HardwareID"] as string[])))
-            .Where(device => device.Id != null).DistinctBy(device => device.Id, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(device => device.Id!, device => device.HardwareId, StringComparer.OrdinalIgnoreCase);
-        InstalledDeviceDriver[] devices = present.Count == 0 ? [] : Read(
-            "SELECT DeviceID, DeviceName, DeviceClass, DriverProviderName, DriverVersion, InfName, DriverDate " +
-            $"FROM Win32_PnPSignedDriver WHERE ({ClassFilter("DeviceClass")})", item =>
-            {
-                string id = Text(item, "DeviceID") ?? string.Empty;
-                var driver = new InstalledDeviceDriver(Text(item, "DeviceName") ?? string.Empty, Text(item, "DeviceClass") ?? string.Empty,
-                    Text(item, "DriverProviderName") ?? string.Empty, Text(item, "DriverVersion") ?? string.Empty,
-                    Text(item, "InfName"), WmiDate(item, "DriverDate"), present.GetValueOrDefault(id));
-                return (Id: id, Driver: driver);
-            })
-            .Where(entry => present.ContainsKey(entry.Id) && entry.Driver.Name.Length > 0 && entry.Driver.Version.Length > 0 &&
-                IncludeDriver(entry.Id, entry.Driver))
-            .DistinctBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase).Select(entry => entry.Driver)
-            .OrderBy(device => device.DeviceClass).ThenBy(device => device.Name).ToArray();
-
-        return new DriverHardware(graphics, board.Manufacturer, board.Model, ryzen, intel, devices, incomplete);
+        return new DriverHardware(graphics, board.Manufacturer, board.Model, ryzen, intel, devices, incomplete,
+            computer.Manufacturer, computer.Model);
     }
 
-    private static string ClassFilter(string property) => string.Join(" OR ", DriverClasses.Select(name => $"{property} = '{name}'"));
-
-    private static bool IncludeDriver(string id, InstalledDeviceDriver driver)
+    internal static InstalledDeviceDriver[] MergeDriverInventory(IReadOnlyList<PresentDriverDevice> present, IReadOnlyList<InstalledDeviceDriver> signed)
     {
-        if (driver.DeviceClass.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase))
-            return driver.Name.Contains("3D V-Cache", StringComparison.OrdinalIgnoreCase) ||
-                (!driver.Provider.Equals("Microsoft", StringComparison.OrdinalIgnoreCase) && IsPhysicalDriverDevice(id));
-        return IsPhysicalDriverDevice(id);
+        var byId = signed.Where(driver => !string.IsNullOrWhiteSpace(driver.InstanceId))
+            .DistinctBy(driver => driver.InstanceId!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(driver => driver.InstanceId!, StringComparer.OrdinalIgnoreCase);
+        return present.DistinctBy(device => device.InstanceId, StringComparer.OrdinalIgnoreCase).Select(device =>
+        {
+            var driver = byId.GetValueOrDefault(device.InstanceId);
+            return new InstalledDeviceDriver(driver?.Name is { Length: > 0 } name ? name : device.Name,
+                driver?.DeviceClass is { Length: > 0 } category ? category : device.DeviceClass,
+                device.ProblemCode == 28 ? string.Empty : driver?.Provider ?? string.Empty,
+                device.ProblemCode == 28 ? string.Empty : driver?.Version ?? string.Empty,
+                device.ProblemCode == 28 ? null : driver?.InfName, device.ProblemCode == 28 ? null : driver?.DriverDate,
+                device.HardwareId, device.InstanceId, device.ProblemCode, device.Manufacturer);
+        }).OrderBy(device => device.DeviceClass).ThenBy(device => device.Name).ToArray();
     }
 
-    private static bool IsPhysicalDriverDevice(string id) =>
+    internal static bool IsPhysicalDriverDevice(string id) =>
         id.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase) ||
         id.StartsWith(@"HDAUDIO\", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"INTELAUDIO\", StringComparison.OrdinalIgnoreCase) ||
-        id.StartsWith(@"ACPI\", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"SCSI\", StringComparison.OrdinalIgnoreCase);
+        id.StartsWith(@"ACPI\", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"SCSI\", StringComparison.OrdinalIgnoreCase) ||
+        id.StartsWith(@"HID\", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"BTHENUM\", StringComparison.OrdinalIgnoreCase) ||
+        id.StartsWith(@"BTHLEDEVICE\", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"DISPLAY\", StringComparison.OrdinalIgnoreCase) ||
+        id.StartsWith(@"USBPRINT\", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"PRINTENUM\", StringComparison.OrdinalIgnoreCase) ||
+        id.StartsWith(@"STORAGE\", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"IDE\", StringComparison.OrdinalIgnoreCase);
 
     private static string? CatalogHardwareId(string[]? ids)
     {
