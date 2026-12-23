@@ -28,6 +28,9 @@ jobs:
           dotnet-version: '10.0.x'
           dotnet-quality: ga
 
+      - name: Testar diagnóstico de bateria do headset
+        run: python -B -m unittest discover -s scripts/headset -v
+
       - name: Compilar (avisos viram erro)
         run: dotnet build LinkFlow.slnx --configuration Release -warnaserror
 
