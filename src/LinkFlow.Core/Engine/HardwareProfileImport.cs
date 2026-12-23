@@ -303,6 +303,7 @@ public sealed class ProfileImportReview
         source.Safety = current.Safety.Clone(); source.Automation = current.Automation.Clone();
         if (Sections.HasFlag(BackupSections.Control)) source.ActivePreset = "Personalizado";
         source.GpuFanAuto = current.GpuFanAuto; source.GpuFanPercent = current.GpuFanPercent;
+        source.Rgb.RxColors = new(current.Rgb.RxColors);
         source.Rgb.SyncHub = current.Rgb.SyncHub; source.Rgb.SyncLcd = current.Rgb.SyncLcd;
         source.Rgb.SyncGpu = current.Rgb.SyncGpu; source.Rgb.SyncMotherboard = current.Rgb.SyncMotherboard;
         source.Rgb.SyncRam = current.Rgb.SyncRam; source.Rgb.SyncPeripherals = current.Rgb.SyncPeripherals;

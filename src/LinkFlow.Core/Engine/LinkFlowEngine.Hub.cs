@@ -223,7 +223,7 @@ public sealed partial class LinkFlowEngine
                             (_hub as IHubRgbStream)?.SelectRgbProgram(rgbVersion);
                             if (rgbRetry) hubRgbHealth.Resent(lastRgbApply);
                             bool ok;
-                            if (hubAnimated || highlight != null)
+                            if (hubAnimated || highlight != null || cfg.Rgb.RxColors.Count != 0)
                             {
                                 long outputFrame = pendingHubRgb && !streamingRgb ? pendingHubFrame : frame;
                                 ok = SafeCall(() => ApplyHubFrame(cfg.Rgb, outputFrame, highlight));

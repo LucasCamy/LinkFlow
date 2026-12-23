@@ -12,7 +12,7 @@ public sealed partial class LinkFlowEngine
 
     /// <summary>Cada grupo com curva própria tem seu controlador (suavização/histerese independentes).</summary>
     private void EvaluateGroupCurves(ControlConfig cfg, Dictionary<string, (CurveController Controller, FanCurveConfig Curve)> controllers,
-        float? cpu, float? gpu, float? coolant, bool newSample, float? testTemp = null)
+        float? cpu, float? gpu, float? coolant, int thermalFloor, bool newSample, float? testTemp = null)
     {
         var outputs = new Dictionary<string, int>();
         foreach (var (group, curveCfg) in cfg.GroupCurves)
@@ -32,6 +32,8 @@ public sealed partial class LinkFlowEngine
             var temp = selection.Temperature;
             if (temp is { } t && (newSample || entry.Controller.Current == null)) outputs[group] = entry.Controller.Evaluate(curveCfg, t);
             else if (entry.Controller.Current is { } cur) outputs[group] = cur;
+            if (curveCfg.ThermalBoost && temp != null && outputs.TryGetValue(group, out int normal))
+                outputs[group] = Math.Max(normal, thermalFloor);
             if (selection.IsFallback && outputs.TryGetValue(group, out var output)) outputs[group] = Math.Max(output, curveCfg.FallbackMinPercent);
         }
         foreach (var removed in controllers.Keys.Where(k => !cfg.GroupCurves.ContainsKey(k)).ToList()) controllers.Remove(removed);
@@ -55,6 +57,8 @@ public sealed partial class LinkFlowEngine
 
         var curve = new CurveController();
         var groupControllers = new Dictionary<string, (CurveController Controller, FanCurveConfig Curve)>();
+        var assist = new ThermalAssist();
+        int thermalFloor = 0;
         float? lastCpu = null, lastGpu = null, lastCoolant = null;
         var lastMode = (FanControlMode)(-1);
         long appliedGpuVersion = -1;
@@ -127,6 +131,7 @@ public sealed partial class LinkFlowEngine
                         coolant = FreshValue("coolant.temp", _coolant);
                         lastCpu = FreshValue("cpu.temp", t.CpuSensorAvailable ? t.CpuTemperature : null);
                         lastGpu = FreshValue("gpu.temp", t.GpuTemperature);
+                        thermalFloor = assist.Sample(lastCpu, lastGpu, coolant, FreshValue("gpu.power", t.GpuPower), Environment.TickCount64);
                     }
                     lastCoolant = coolant;
 
@@ -191,9 +196,12 @@ public sealed partial class LinkFlowEngine
                 if (cfg.Mode != FanControlMode.Curve) _curveOutput = -1;
                 else if (testTemp is { } test) _curveOutput = cfg.Curve.Evaluate(test);
                 else if (lastTemp is { } temp && (newSample || curve.Current == null)) _curveOutput = curve.Evaluate(cfg.Curve, temp);
+                if (cfg.Mode == FanControlMode.Curve && cfg.Curve.ThermalBoost && testTemp == null &&
+                    lastTemp != null && curve.Current is { } normal)
+                    _curveOutput = Math.Max((int)normal, thermalFloor);
                 if (_curveSelection.IsFallback && _curveOutput >= 0) _curveOutput = Math.Max(_curveOutput, cfg.Curve.FallbackMinPercent);
                 lock (_stateLock) _curveInputTemp = testTemp ?? curve.SmoothedTemp ?? lastTemp;
-                EvaluateGroupCurves(cfg, groupControllers, lastCpu, lastGpu, lastCoolant, newSample, testTemp);
+                EvaluateGroupCurves(cfg, groupControllers, lastCpu, lastGpu, lastCoolant, thermalFloor, newSample, testTemp);
                 if (safetyChanged || previousOutput != _curveOutput) Signal(_hubSignal);
 
                 // Fan da GPU (LibreHardwareMonitor)

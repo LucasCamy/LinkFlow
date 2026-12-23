@@ -33,7 +33,7 @@ public class ConfigCloneTests
             },
             Rgb = new RgbConfig
             {
-                R = 1, G = 2, B = 3, Brightness = 90, RecentColors = { "#112233" }, DeviceBrightness = { ["hub"] = 70 },
+                R = 1, G = 2, B = 3, Brightness = 90, RxColors = { ["ch1"] = "#123456" }, RecentColors = { "#112233" }, DeviceBrightness = { ["hub"] = 70 },
                 Effect = RgbEffect.Palette, Palette = { "#445566" }, LedGamma = 2.2f
             },
             Lcd = new LcdConfig

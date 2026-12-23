@@ -59,6 +59,25 @@ public partial class MainViewModel
     public ICommand InvertSelectionCommand { get; private set; } = null!;
     public ICommand ClearSelectionCommand { get; private set; } = null!;
     public ICommand ApplyBatchCommand { get; private set; } = null!;
+    public string RxHex { get; set; } = "#00AAFF";
+    public ICommand PinRxCommand { get; private set; } = null!;
+    public ICommand ClearRxCommand { get; private set; } = null!;
+    private bool CanColorRx() => SyncHub && HasSelection && Fans.Select(f => f.HubId).Distinct().Count() == 1 &&
+        Fans.TakeWhile(f => f.Model == nameof(LinkDeviceModel.FanRxRgbSeries)).Count(f => f.IsSelected) == SelectedCount;
+
+    private void SetRxColor(bool clear)
+    {
+        if (!CanColorRx()) return;
+        var keys = Fans.Where(f => f.IsSelected).Select(f => f.Key).ToArray();
+        if (!RgbEffects.TryParseHex(clear ? "#000000" : RxHex, out var color)) return;
+        WithUndo(ReliabilityUiText.RxUpdated, () => _engine.UpdateConfig(c =>
+        {
+            foreach (string key in keys)
+                if (clear) c.Rgb.RxColors.Remove(key);
+                else c.Rgb.RxColors[key] = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+        }));
+    }
+
     public ICommand IdentifyRxCommand { get; private set; } = null!;
     public ICommand LinkSelectedCommand { get; private set; } = null!;
     public ICommand SetGroupCommand { get; private set; } = null!;
@@ -100,6 +119,8 @@ public partial class MainViewModel
         InvertSelectionCommand = new RelayCommand(() => BatchSelect(() => { foreach (var f in Fans) f.IsSelected = !f.IsSelected; }));
         ClearSelectionCommand = new RelayCommand(() => SelectWhere(_ => false));
         ApplyBatchCommand = new RelayCommand(ApplyBatch, () => HasSelection);
+        PinRxCommand = new RelayCommand(() => SetRxColor(false), () => CanColorRx() && RgbEffects.TryParseHex(RxHex, out _));
+        ClearRxCommand = new RelayCommand(() => SetRxColor(true), CanColorRx);
         IdentifyRxCommand = new RelayCommand(() =>
         {
             var keys = Selected.Select(f => f.Key).ToArray();
@@ -517,6 +538,16 @@ public partial class MainViewModel
         new(CurveFallbackPolicy.AllowOtherCpuGpu, ReliabilityUiText.CpuGpuFallback),
         new(CurveFallbackPolicy.AllowAnyAvailable, ReliabilityUiText.AnyFallback)
     ];
+    public bool CurveBoost
+    {
+        get => ShownCurve(_engine.Config).ThermalBoost;
+        set
+        {
+            if (IsLoadingConfig || value == CurveBoost) return;
+            _engine.UpdateConfig(c => TargetCurve(c).ThermalBoost = value);
+            OnPropertyChanged();
+        }
+    }
     public CurveFallbackPolicy CurveFallback
     {
         get => ShownCurve(_engine.Config).FallbackPolicy;
@@ -780,7 +811,7 @@ public partial class MainViewModel
         CurvePoints = shown.Points;
         CurveSourceValue = shown.Source;
         CurveHysteresis = shown.Hysteresis;
-        OnPropertiesChanged(nameof(CurveFallback), nameof(CurveFallbackMinimum), nameof(CurveFallbackMinimumLabel));
+        OnPropertiesChanged(nameof(CurveBoost), nameof(CurveFallback), nameof(CurveFallbackMinimum), nameof(CurveFallbackMinimumLabel));
         RefreshCurveTargets(c);
 
         FailSafeEnabled = c.Safety.FailSafeEnabled;

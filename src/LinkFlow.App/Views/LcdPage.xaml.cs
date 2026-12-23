@@ -26,6 +26,29 @@ public partial class LcdPage : UserControl
         return dlg.ShowDialog(Window.GetWindow(Application.Current.MainWindow)) == true ? dlg.FileNames : null;
     }
 
+    private async void ExportGif_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: LcdMediaItemViewModel { IsGif: true } item }) return;
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = ReliabilityUiText.ExportGif, FileName = "LinkFlow.gif", Filter = "GIF|*.gif",
+            DefaultExt = ".gif", OverwritePrompt = true
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        try
+        {
+            string destination = dialog.FileName;
+            if (!Path.GetExtension(destination).Equals(".gif", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
+            await Task.Run(() => File.Copy(item.Path, destination, overwrite: true));
+            Vm?.ShowToast(OperationalText.Pick("GIF salvo no PC. Use o modo de memória do dispositivo no iCUE, se disponível.",
+                "GIF saved to this PC. Use Device Memory Mode in iCUE if available."), canUndo: false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or NotSupportedException)
+        {
+            Vm?.ShowToast(OperationalText.Pick("Não foi possível copiar o GIF.", "Could not copy the GIF."), canUndo: false);
+        }
+    }
+
     private async void AddMedia_Click(object sender, RoutedEventArgs e)
     {
         if (PickFiles(true, Strings.Lcd_EscolherFotosOuGIFs) is { } files) await ImportAsync(files);

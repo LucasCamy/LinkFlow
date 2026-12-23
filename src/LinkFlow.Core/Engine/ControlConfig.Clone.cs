@@ -68,6 +68,7 @@ public sealed partial class RgbConfig
     public RgbConfig Clone()
     {
         var c = (RgbConfig)MemberwiseClone();
+        c.RxColors = ConfigCopy.Dictionary(RxColors);
         c.RecentColors = ConfigCopy.List(RecentColors);
         c.DeviceBrightness = ConfigCopy.Dictionary(DeviceBrightness);
         c.Palette = ConfigCopy.List(Palette);
