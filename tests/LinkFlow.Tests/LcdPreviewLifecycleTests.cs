@@ -9,6 +9,57 @@ namespace LinkFlow.Tests;
 
 public sealed class LcdPreviewLifecycleTests
 {
+    [Theory]
+    [InlineData(RgbEffect.Static, true)]
+    [InlineData(RgbEffect.Rainbow, false)]
+    public void Static_or_unsynced_metrics_keep_one_second_preview(RgbEffect effect, bool sync)
+    {
+        using var composer = new LcdComposer();
+        var cfg = new ControlConfig();
+        cfg.Rgb.Effect = effect;
+        cfg.Rgb.SyncLcd = sync;
+        var delay = LcdPreviewService.ComposeFrame(composer, cfg, new EngineSnapshot(), -1, 1234);
+        Assert.Equal(TimeSpan.FromSeconds(1), delay);
+    }
+
+    [Fact]
+    public void Animated_preview_samples_the_hub_frame_and_uses_its_cadence()
+    {
+        using var composer = new LcdComposer();
+        var cfg = new ControlConfig();
+        cfg.Rgb.Effect = RgbEffect.Rainbow;
+        cfg.Rgb.EffectSpeed = 10;
+        var snapshot = new EngineSnapshot { CpuSensorAvailable = true, CpuTemp = 80 };
+        int interval = RgbFrameClock.DefaultHubIntervalMs;
+        foreach (long frame in new long[] { 0, interval * 8 })
+        {
+            var delay = LcdPreviewService.ComposeFrame(composer, cfg, snapshot, -1, frame + interval - 1);
+            var expected = cfg.Rgb.ForLcd(frame);
+            var ring = composer.Canvas.GetPixel(35, 240);
+            Assert.Equal((expected.R, expected.G, expected.B), (ring.R, ring.G, ring.B));
+            Assert.Equal(TimeSpan.FromMilliseconds(interval), delay);
+        }
+    }
+
+    [Fact]
+    public void Animated_preview_keeps_faster_gif_timing_with_an_overlay()
+    {
+        var cfg = new ControlConfig();
+        cfg.Rgb.Effect = RgbEffect.Rainbow;
+        cfg.Lcd.Mode = LcdMode.Media;
+        cfg.Lcd.MediaOverlay = true;
+        var path = LcdTests.CreateAnimatedGif(System.IO.Path.GetTempPath(), $"{Guid.NewGuid():N}.gif", 32, 2, 6);
+        try
+        {
+            cfg.Lcd.Media.Add(new() { Path = path });
+            using var composer = new LcdComposer();
+            var delay = LcdPreviewService.ComposeFrame(composer, cfg, new EngineSnapshot(), 0, 1234);
+            Assert.True(composer.IsAnimating);
+            Assert.True(delay < TimeSpan.FromMilliseconds(RgbFrameClock.DefaultHubIntervalMs));
+        }
+        finally { System.IO.File.Delete(path); }
+    }
+
     [Fact]
     public async Task Busy_dispatcher_retains_one_frame_and_stops_additional_composition()
     {

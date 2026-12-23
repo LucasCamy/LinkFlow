@@ -4,7 +4,7 @@
 
 Controle de ventoinhas, bomba, RGB e display LCD para **Corsair iCUE LINK**, com monitoramento de CPU/GPU (LibreHardwareMonitor), RGB da placa de vídeo (ASUS Aura) e da placa-mãe (MSI Mystic Light).
 
-Este README descreve a **3.3.0**. Os artefatos de desenvolvimento e a distribuição oficial assinada são canais separados.
+Este README descreve a **3.4.0**. Os artefatos de desenvolvimento e a distribuição oficial assinada são canais separados.
 
 ## Destaques
 
@@ -18,6 +18,7 @@ Este README descreve a **3.3.0**. Os artefatos de desenvolvimento e a distribui�
 - **Painel com detalhes**: clique em CPU, GPU, líquido, ventoinhas ou memória para ver histórico de até 10 minutos, mínimo/máximo/média, clock, potência, VRAM e a lista de dispositivos.
 - **Seletor de cor completo**: quadro de saturação × brilho com barra de matiz, código hex e ajuste fino RGB.
 - **LCD personalizável**: monte o quadro (informação principal, até 4 secundárias, título, anel, foto de fundo) ou mostre fotos e GIFs com apresentação de slides, rotação e informação sobreposta. A prévia usa o mesmo renderizador do display.
+- **[Sincronização do LCD e memória do TITAN](docs/lcd-titan.md)**. O anel acompanha o relógio das ventoinhas. A página LCD mostra a taxa de envio, o tempo de escrita USB e a opção de usar a gama dos LEDs.
 - **Reatualizar dispositivos**: botão "Atualizar" em Ventoinhas procura de novo hub, ventoinhas, LCD e RGB.
 - **Hardware** mostra um inventário filtrável de CPU, GPUs, placa-mãe, BIOS, versão do Windows, memória, discos, rede, monitores e periféricos. A leitura mostra geração e velocidade da RAM e diferencia SSD, HDD e barramentos como NVMe, SATA e USB quando o Windows fornece esses dados. O catálogo indica as funções de cada adaptador do LinkFlow.
 - **Desempenho do Windows** permite ativar planos de energia, ajustar os tempos para apagar a tela e suspender o PC e alternar as animações da interface. A aba permite desfazer o último ajuste feito na sessão e remover apps opcionais da conta após confirmação.

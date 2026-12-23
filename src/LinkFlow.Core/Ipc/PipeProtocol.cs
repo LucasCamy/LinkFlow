@@ -33,6 +33,7 @@ public static class PipeProtocol
     public const string LcdFrame = "lcd";
     public const string Resume = "resume";
     public const string RefreshRgb = "refreshRgb";
+    public const string IdentifyRx = "identifyRx";
     public const string Rescan = "rescan";
     public const string Demand = "demand";
     public const string CurveTest = "curveTest";

@@ -125,6 +125,11 @@ public sealed partial class LinkFlowEngine
             case PipeProtocol.LcdFrame: RequestLcdFrame(); break;
             case PipeProtocol.Resume: NotifyResume(); break;
             case PipeProtocol.RefreshRgb: RefreshRgb(); break;
+            case PipeProtocol.IdentifyRx:
+                if (!PipeProtocol.TryRead<string[]>(request.Payload, out var keys) || keys == null)
+                    throw new InvalidDataException("Seleção de ventoinhas inválida.");
+                IdentifyRx(keys);
+                break;
             case PipeProtocol.Rescan: RescanDevices(); break;
             case PipeProtocol.CalibrationStart: StartCalibration(); break;
             case PipeProtocol.CalibrationCancel: CancelCalibration(); break;

@@ -48,11 +48,21 @@ public sealed class LcdPreviewService : IDisposable
                 _composer.Prune(cfg.Lcd);
                 _lastConfig = cfg.Lcd;
             }
-            int pin = vm.LcdPreviewPin;
-            var next = _composer.Compose(cfg.Lcd, vm.Snapshot, cfg.Rgb, applyRotation: false, pinItem: pin >= 0 ? pin : null);
-            return (ToBitmapSource(_composer.Canvas), _composer.IsAnimating ? next : TimeSpan.FromSeconds(1));
+            var delay = ComposeFrame(_composer, cfg, vm.Snapshot, vm.LcdPreviewPin, RgbEffects.Now);
+            return (ToBitmapSource(_composer.Canvas), delay);
         }
         public void Dispose() => _composer.Dispose();
+    }
+
+    internal static TimeSpan ComposeFrame(LcdComposer composer, ControlConfig cfg, EngineSnapshot snapshot, int pin, long now)
+    {
+        // Use the same system clock as the hub, even when a busy dispatcher skips frames.
+        int interval = RgbFrameClock.DefaultHubIntervalMs;
+        var theme = cfg.Rgb.ForLcd(now / interval * interval);
+        var next = composer.Compose(cfg.Lcd, snapshot, theme, applyRotation: false, pinItem: pin >= 0 ? pin : null);
+        var delay = composer.IsAnimating ? next : TimeSpan.FromSeconds(1);
+        var cadence = TimeSpan.FromMilliseconds(interval);
+        return cfg.Lcd.HasAnimatedTheme(cfg.Rgb) && cadence < delay ? cadence : delay;
     }
 
     private static BitmapSource ToBitmapSource(System.Drawing.Bitmap bmp)

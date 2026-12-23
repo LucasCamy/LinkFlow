@@ -4265,6 +4265,24 @@ namespace LinkFlow.App.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Identificar RX.
+        /// </summary>
+        public static string Fan_IdentifyRx {
+            get {
+                return ResourceManager.GetString("Fan_IdentifyRx", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Selecione ventoinhas RX RGB com a iluminação do hub sincronizada. Elas ficam vermelhas por 30 segundos sem alterar a rotação..
+        /// </summary>
+        public static string Fan_IdentifyRxHint {
+            get {
+                return ResourceManager.GetString("Fan_IdentifyRxHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Início.
         /// </summary>
         public static string Fan_Inicio {
@@ -6839,7 +6857,7 @@ namespace LinkFlow.App.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to O anel e os destaques acompanham o RGB..
+        ///   Looks up a localized string similar to O anel e os destaques seguem o ritmo das ventoinhas..
         /// </summary>
         public static string Lcd_AnelDestaquesAcompanhamRGB {
             get {
@@ -7225,6 +7243,24 @@ namespace LinkFlow.App.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Usar a gama dos LEDs no LCD.
+        /// </summary>
+        public static string Lcd_LedGamma {
+            get {
+                return ResourceManager.GetString("Lcd_LedGamma", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Aplica a correção das ventoinhas ao tema. Desative se as cores ficarem escuras..
+        /// </summary>
+        public static string Lcd_LedGammaHint {
+            get {
+                return ResourceManager.GetString("Lcd_LedGammaHint", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Com mais de um arquivo, o LCD alterna entre os itens..
         /// </summary>
@@ -7657,6 +7693,15 @@ namespace LinkFlow.App.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Envio {0:F1} FPS · USB {1:F1} ms.
+        /// </summary>
+        public static string Lcd_TransferRate {
+            get {
+                return ResourceManager.GetString("Lcd_TransferRate", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Transmitir continuamente.
         /// </summary>

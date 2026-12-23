@@ -4,7 +4,7 @@
 
 Fan, pump, RGB and LCD control for **Corsair iCUE LINK**, with CPU/GPU monitoring (LibreHardwareMonitor) and RGB sync for the graphics card (ASUS Aura), the motherboard (MSI Mystic Light), Corsair DDR5 memory and Logitech G peripherals.
 
-This README describes **3.3.0**. Development artifacts and official signed distributions are separate channels.
+This README describes **3.4.0**. Development artifacts and official signed distributions are separate channels.
 
 ## Highlights
 
@@ -18,6 +18,7 @@ This README describes **3.3.0**. Development artifacts and official signed distr
 - **Dashboard with details**: click CPU, GPU, coolant, fans or memory to see up to 10 minutes of history, min/max/average, clocks, power, VRAM and the device list.
 - **Full color picker**: saturation × brightness square with a hue bar, hex code and fine RGB tuning.
 - **Customizable LCD**: build the layout (main value, up to 4 secondary values, title, ring, background photo) or show photos and GIFs as a slideshow, with rotation and an overlaid metric. The preview uses the same renderer as the display.
+- **LCD sync**. The ring follows the fan animation clock. The LCD page shows the send rate and USB write time and offers optional LED gamma correction. LinkFlow streams frames from the PC. For onboard lighting and screen settings, see [TITAN Device Memory Mode](https://www.corsair.com/us/en/explorer/diy-builder/cpu-coolers/icue-link-titan-240-360-rx-lcd/).
 - **Hardware** shows a filterable inventory of CPU, GPUs, motherboard, BIOS, Windows version, memory, disks, network, monitors and peripherals, plus what each LinkFlow adapter supports.
 - **Windows performance** lets you switch power plans, set the screen-off and sleep timeouts and toggle interface animations, undo the last change of the session and remove optional apps from your account after confirmation.
 - **Drivers** provides **Updates**, **Installed**, and **Manufacturers**. **Check for updates** checks supported official catalogs and Windows Update independently. Review each offer before installing. Official NVIDIA/AMD installers are downloaded, signature-checked, and opened for you to finish in the manufacturer's window; the installed version is then checked again. A launcher exiting alone leaves verification pending. Installed devices are grouped by category or driver provider, including missing drivers and unavailable metadata. Official assistants and support sites include the detected model for copying. See [ADR 0005](docs/adr/0005-central-guiada-de-drivers.md) for the supported paths and limits.

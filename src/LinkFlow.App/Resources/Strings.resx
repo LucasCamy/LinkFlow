@@ -1071,6 +1071,12 @@
   <data name="Fan_SelecionarGrupo" xml:space="preserve">
     <value>Selecionar o grupo</value>
   </data>
+  <data name="Fan_IdentifyRx" xml:space="preserve">
+    <value>Identificar RX</value>
+  </data>
+  <data name="Fan_IdentifyRxHint" xml:space="preserve">
+    <value>Selecione ventoinhas RX RGB com a iluminação do hub sincronizada. Elas ficam vermelhas por 30 segundos sem alterar a rotação.</value>
+  </data>
   <data name="Fan_Selecionar" xml:space="preserve">
     <value>Selecionar</value>
   </data>
@@ -1881,7 +1887,16 @@
     <value>Usar a cor da iluminação no display</value>
   </data>
   <data name="Lcd_AnelDestaquesAcompanhamRGB" xml:space="preserve">
-    <value>O anel e os destaques acompanham o RGB.</value>
+    <value>O anel e os destaques seguem o ritmo das ventoinhas.</value>
+  </data>
+  <data name="Lcd_LedGamma" xml:space="preserve">
+    <value>Usar a gama dos LEDs no LCD</value>
+  </data>
+  <data name="Lcd_LedGammaHint" xml:space="preserve">
+    <value>Aplica a correção das ventoinhas ao tema. Desative se as cores ficarem escuras.</value>
+  </data>
+  <data name="Lcd_TransferRate" xml:space="preserve">
+    <value>Envio {0:F1} FPS · USB {1:F1} ms</value>
   </data>
   <data name="Lcd_Ctrl" xml:space="preserve">
     <value>Ctrl+L</value>

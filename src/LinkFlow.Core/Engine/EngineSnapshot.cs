@@ -130,6 +130,9 @@ public sealed class EngineSnapshot
 
     // Periféricos
     public bool LcdConnected { get; set; }
+    /// <summary>Quadros enviados com sucesso por segundo e duração média da escrita USB, sem confirmação visual.</summary>
+    public double? LcdSendFps { get; set; }
+    public double? LcdWriteMs { get; set; }
 
     /// <summary>O que o LCD está exibindo (ex.: "Métricas", "GIF 3/5 • 12 fps").</summary>
     public string? LcdStatus { get; set; }
