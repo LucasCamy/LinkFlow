@@ -539,7 +539,7 @@ public sealed partial class LinkFlowEngine
     /// <summary>Um quadro do efeito nas ventoinhas: igual em todas, ou espalhado LED a LED pela corrente.</summary>
     private bool ApplyHubFrame(RgbConfig rgb, long frame, RxHighlight? highlight)
     {
-        if (highlight == null && (!rgb.IsAnimated || !rgb.SpreadOnFans))
+        if (highlight == null && rgb.RxColors.Count == 0 && (!rgb.IsAnimated || !rgb.SpreadOnFans))
         {
             var o = rgb.OutputFor(RgbTargets.Hub, frame, 0);
             return _hub.SetGlobalRgb(o.R, o.G, o.B, o.Brightness);
@@ -570,15 +570,25 @@ public sealed partial class LinkFlowEngine
             _hubFrame[i * 3 + 1] = (byte)(cg * level);
             _hubFrame[i * 3 + 2] = (byte)(cb * level);
         }
-        if (highlight != null && chain.Select(d => d.HubId).Distinct().Count() == 1)
+        if ((highlight != null || rgb.RxColors.Count != 0) && chain.Select(d => d.HubId).Distinct().Count() == 1)
         {
             const int rxBytes = 8 * 3;
             for (int i = 0; i < chain.Count && chain[i].Model == LinkDeviceModel.FanRxRgbSeries; i++)
             {
-                if (!highlight.Keys.Contains(FanState.KeyFor(chain[i]))) continue;
+                var key = FanState.KeyFor(chain[i]);
+                byte red = 255, green = 0, blue = 0;
+                if (highlight?.Keys.Contains(key) != true)
+                {
+                    if (!rgb.RxColors.TryGetValue(key, out var hex) || !RgbEffects.TryParseHex(hex, out var color)) continue;
+                    (red, green, blue, _) = rgb.Finish(RgbTargets.Hub, color.R, color.G, color.B);
+                }
                 var pixels = _hubFrame.AsSpan(i * rxBytes, rxBytes);
-                pixels.Clear();
-                for (int j = 0; j < pixels.Length; j += 3) pixels[j] = 255;
+                for (int j = 0; j < pixels.Length; j += 3)
+                {
+                    pixels[j] = red;
+                    pixels[j + 1] = green;
+                    pixels[j + 2] = blue;
+                }
             }
         }
         return _hub.SetRgbLeds(_hubFrame, brightness);

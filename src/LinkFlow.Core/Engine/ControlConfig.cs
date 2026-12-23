@@ -117,6 +117,7 @@ public sealed partial class CurvePoint
 
 public sealed partial class FanCurveConfig
 {
+    public bool ThermalBoost { get; set; }
     public CurveSource Source { get; set; } = CurveSource.MaxCpuGpu;
     public List<CurvePoint> Points { get; set; } = DefaultPoints();
 
@@ -138,7 +139,7 @@ public sealed partial class FanCurveConfig
     public bool SameAs(FanCurveConfig? other)
     {
         if (ReferenceEquals(this, other)) return true;
-        if (other == null || Source != other.Source || Hysteresis != other.Hysteresis || Smoothing != other.Smoothing ||
+        if (other == null || ThermalBoost != other.ThermalBoost || Source != other.Source || Hysteresis != other.Hysteresis || Smoothing != other.Smoothing ||
             FallbackPolicy != other.FallbackPolicy || FallbackMinPercent != other.FallbackMinPercent) return false;
         if (Points.Count != other.Points.Count) return false;
         for (int i = 0; i < Points.Count; i++)
@@ -186,6 +187,11 @@ public sealed partial class FanCurveConfig
 
 public sealed partial class RgbConfig
 {
+    public Dictionary<string, string> RxColors { get; set; } = new();
+
+    private bool SameRxColors(RgbConfig other) => RxColors.Count == other.RxColors.Count &&
+        RxColors.All(kv => other.RxColors.TryGetValue(kv.Key, out var color) && color == kv.Value);
+
     public byte R { get; set; } = 0;
     public byte G { get; set; } = 240;
     public byte B { get; set; } = 255;
@@ -237,7 +243,7 @@ public sealed partial class RgbConfig
     public bool SameOutputAs(RgbConfig o) => SameColorProgramAs(o) && Brightness == o.Brightness &&
         SyncHub == o.SyncHub && SyncLcd == o.SyncLcd && LcdUseLedGamma == o.LcdUseLedGamma && SyncGpu == o.SyncGpu &&
         SyncMotherboard == o.SyncMotherboard && SyncRam == o.SyncRam && SyncPeripherals == o.SyncPeripherals &&
-        SpreadOnFans == o.SpreadOnFans &&
+        SpreadOnFans == o.SpreadOnFans && SameRxColors(o) &&
         DeviceBrightness.Count == o.DeviceBrightness.Count && DeviceBrightness.All(kv => o.DeviceBrightness.TryGetValue(kv.Key, out var v) && v == kv.Value);
 
     /// <summary>
@@ -258,7 +264,7 @@ public sealed partial class RgbConfig
         bool enabled = Synced(this), otherEnabled = Synced(other);
         if (enabled != otherEnabled) return false;
         if (!enabled) return true;
-        return SameColorProgramAs(other) && (target != RgbTargets.Hub || SpreadOnFans == other.SpreadOnFans) &&
+        return SameColorProgramAs(other) && (target != RgbTargets.Hub || SpreadOnFans == other.SpreadOnFans && SameRxColors(other)) &&
             Brightness * DeviceBrightness.GetValueOrDefault(target, (byte)100) ==
             other.Brightness * other.DeviceBrightness.GetValueOrDefault(target, (byte)100);
     }
@@ -317,6 +323,8 @@ public sealed partial class RgbConfig
         LedGamma = Math.Clamp(LedGamma, 1f, 3f);
         EffectSpeed = Math.Clamp(EffectSpeed, (byte)1, (byte)10);
         if (!Enum.IsDefined(Effect)) Effect = RgbEffect.Static;
+        RxColors = (RxColors ?? new()).Where(k => !string.IsNullOrWhiteSpace(k.Key) && k.Key.Length <= 256 &&
+            RgbEffects.TryParseHex(k.Value, out _)).Take(24).ToDictionary();
         Palette = (Palette ?? new()).Where(h => RgbEffects.TryParseHex(h, out _)).Take(RgbEffects.MaxPalette).ToList();
         if (Palette.Count == 0) Palette = new() { Hex };
     }

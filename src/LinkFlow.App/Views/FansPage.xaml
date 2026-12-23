@@ -273,6 +273,8 @@
                                         <ComboBox AutomationProperties.Name="{x:Static r:Strings.Fan_SensorReferencia}" ItemsSource="{Binding CurveSources}" SelectedValuePath="Value" DisplayMemberPath="Label"
                                                   SelectedValue="{Binding CurveSourceValue}"/>
                                         <TextBlock Text="{x:Static r:Strings.Fan_AIOLiquidoReageDevagar}" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+                                        <CheckBox IsChecked="{Binding CurveBoost}" Margin="0,8" Content="{x:Static vm:ReliabilityUiText.Boost}"
+                                                  ToolTip="{x:Static vm:ReliabilityUiText.BoostHint}"/>
                                         <TextBlock Text="{x:Static vm:ReliabilityUiText.MissingSource}" Style="{StaticResource Label}" Margin="0,12,0,6"/>
                                         <ComboBox ItemsSource="{Binding CurveFallbackOptions}" SelectedValuePath="Value" DisplayMemberPath="Label"
                                                   SelectedValue="{Binding CurveFallback}" AutomationProperties.Name="{x:Static vm:ReliabilityUiText.MissingSource}"/>
@@ -397,6 +399,10 @@
                                     <Button Style="{StaticResource ChipButton}" Command="{Binding IdentifyRxCommand}"
                                             Content="{x:Static r:Strings.Fan_IdentifyRx}" ToolTip="{x:Static r:Strings.Fan_IdentifyRxHint}"
                                             ToolTipService.ShowOnDisabled="True"/>
+                                    <TextBox Width="96" MaxLength="7" Text="{Binding RxHex, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static vm:ReliabilityUiText.RxHint}"
+                                             AutomationProperties.Name="{x:Static vm:ReliabilityUiText.PinColor}"/>
+                                    <Button Style="{StaticResource ChipButton}" Command="{Binding PinRxCommand}" Content="{x:Static vm:ReliabilityUiText.PinColor}"/>
+                                    <Button Style="{StaticResource ChipButton}" Command="{Binding ClearRxCommand}" Content="{x:Static vm:ReliabilityUiText.FollowColor}"/>
                                     <Button Style="{StaticResource ChipButton}" Command="{Binding InvertSelectionCommand}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Style="{StaticResource Icon}" Text="&#xE8AB;" FontSize="12" Margin="0,0,7,0"/>

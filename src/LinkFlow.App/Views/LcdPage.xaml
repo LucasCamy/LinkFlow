@@ -286,6 +286,9 @@
                                                                             AutomationProperties.Name="{x:Static r:Strings.Lcd_MaisTempo}"/>
                                                                 </StackPanel>
                                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                    <Button Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="11" Content="&#xE792;"
+                                                                            Visibility="{Binding IsGif, Converter={StaticResource BoolToVis}}" Click="ExportGif_Click"
+                                                                            ToolTip="{x:Static vm:ReliabilityUiText.ExportGif}" AutomationProperties.Name="{x:Static vm:ReliabilityUiText.ExportGif}"/>
                                                                     <Button Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="11" Content="&#xE7A8;" ToolTip="{x:Static r:Strings.Lcd_EnquadrarZoomPosicaoPrevia}"
                                                                             Command="{Binding DataContext.EditMediaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"/>
                                                                     <Button Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="11" Content="&#xE70E;" ToolTip="{x:Static r:Strings.Lcd_MoverCima}"
