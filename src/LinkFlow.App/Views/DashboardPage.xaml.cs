@@ -9,6 +9,10 @@ public partial class DashboardPage : UserControl
     public DashboardPage()
     {
         InitializeComponent();
+        BatteryPanel.IsVisibleChanged += (_, e) =>
+        {
+            if (DataContext is MainViewModel vm) vm.Batteries.SetVisible(e.NewValue is true);
+        };
         if (Application.Current is App { Options.ScreenshotDetail: "operations" }) DashboardTabs.SelectedIndex = 2;
         if (Application.Current is App { Options.ScreenshotDetail: "fleet" }) DashboardTabs.SelectedIndex = 3;
     }

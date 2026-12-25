@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using HidSharp;
 using LinkFlow.App.Services;
 using LinkFlow.Core;
 
@@ -7,7 +8,9 @@ namespace LinkFlow.App.ViewModels;
 public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
-    private readonly SemaphoreSlim _refresh = new(0, 1);
+    private readonly BatteryRefreshQueue _refresh = new();
+    private bool _visible;
+    private long? _lastRead;
     private bool _busy;
     private bool _demo;
     private static string T(string pt, string en) => UiLanguage.Culture.TwoLetterISOLanguageName == "pt" ? pt : en;
@@ -21,7 +24,7 @@ public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposabl
     {
         Refresh = new RelayCommand(() =>
         {
-            if (!_demo && !_busy && _refresh.CurrentCount == 0) _refresh.Release();
+            if (!_demo && !_busy && !_stop.IsCancellationRequested) _refresh.Request();
         }, () => !_demo && !_busy && !_stop.IsCancellationRequested);
     }
 
@@ -44,11 +47,42 @@ public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposabl
         _ = MonitorAsync(_stop.Token);
     }
 
+    internal void SetVisible(bool visible)
+    {
+        _visible = visible;
+        if (visible && !_demo && !_busy && _lastRead is long last && Environment.TickCount64 - last >= 2000)
+            _refresh.Request();
+    }
+
+    internal void DevicesChanged()
+    {
+        if (!_demo && !_stop.IsCancellationRequested) _refresh.Request(devicesChanged: true);
+    }
+
+    private void OnDevicesChanged(object? sender, DeviceListChangedEventArgs e) => DevicesChanged();
+
+    private DeviceList? WatchDevices()
+    {
+        try
+        {
+            var devices = DeviceList.Local;
+            devices.Changed += OnDevicesChanged;
+            return devices;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Baterias: monitor HID indisponível ({ex.GetType().Name}). Usando consultas periódicas.");
+            return null;
+        }
+    }
+
     private async Task MonitorAsync(CancellationToken token)
     {
         var reader = new PeripheralBatteryReader();
+        DeviceList? devices = null;
         try
         {
+            devices = await Task.Run(WatchDevices, token);
             while (!token.IsCancellationRequested)
             {
                 _busy = true;
@@ -68,13 +102,18 @@ public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposabl
                     status = T("Leitura indisponível", "Reading unavailable");
                 }
                 if (token.IsCancellationRequested) return;
+                _lastRead = Environment.TickCount64;
                 Show(readings, status);
                 _busy = false;
                 CommandManager.InvalidateRequerySuggested();
-                await _refresh.WaitAsync(TimeSpan.FromSeconds(30), token);
+                await _refresh.WaitAsync(_visible, token);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            if (devices != null) devices.Changed -= OnDevicesChanged;
+        }
     }
 
     internal void Show(IReadOnlyList<PeripheralBattery> readings, string status)

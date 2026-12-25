@@ -527,6 +527,7 @@ public partial class App : Application
         {
             // Após suspender, os handles HID ficam inválidos e o hub volta ao modo hardware
             _engine?.NotifyResume();
+            _vm?.Batteries.DevicesChanged();
             _peripheralBridge?.RequestResend();
         }
     }
