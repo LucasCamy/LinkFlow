@@ -222,6 +222,7 @@ public partial class App : Application
             foreach (var operation in SystemOperationJournal.Shared.Read().Where(o => o.State == WindowsOperationState.Unconfirmed).Take(10))
                 _engine.ReportExternalOperation(operation);
         }
+        _vm.Batteries.Start(_engine.IsSimulated || Options.Simulate || testRun);
         // O SDK Logitech fica na sessão do usuário, em uma fila independente.
         if (!_engine.IsSimulated && !testRun)
         {

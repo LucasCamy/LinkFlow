@@ -199,6 +199,60 @@
                             </Button>
                         </c:AdaptiveUniformGrid>
 
+                        <Border DataContext="{Binding Batteries}" Style="{StaticResource SystemPanel}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource SystemLinkButton}" Content="{Binding RefreshText}"
+                                            Command="{Binding Refresh}" Margin="8,-4,-6,0"/>
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" Style="{StaticResource SystemSectionTitle}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Status}" Style="{StaticResource SystemDetail}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <ItemsControl ItemsSource="{Binding Items}" Margin="0,0,-12,0">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <c:AdaptiveUniformGrid MinItemWidth="264" MaxColumns="3"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource SystemRow}" Margin="0,10,12,0" Padding="12,10">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Margin="8,0,0,0"
+                                                                   Style="{StaticResource SystemItemTitle}" Foreground="{Binding ElementName=ChargeBar, Path=Foreground}"/>
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip="{Binding Name}" VerticalAlignment="Center"/>
+                                                    </DockPanel>
+                                                    <ProgressBar x:Name="ChargeBar" Value="{Binding Level, Mode=OneWay}" Margin="0,9,0,6"
+                                                                 AutomationProperties.Name="{Binding Name}">
+                                                        <ProgressBar.Style>
+                                                            <Style TargetType="ProgressBar" BasedOn="{StaticResource TelemetryMeter}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsLow}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsCharging}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsStale}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding HasLevel}" Value="False">
+                                                                        <Setter Property="Visibility" Value="Hidden"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </ProgressBar.Style>
+                                                    </ProgressBar>
+                                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource SystemDetail}" Margin="0"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
                         <c:AdaptiveUniformGrid MinItemWidth="360" MaxColumns="2" Margin="0,0,-12,0">
                             <Border Style="{StaticResource SystemPanel}" Margin="0,0,12,12">
                                 <StackPanel>

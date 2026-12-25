@@ -16,6 +16,7 @@ This README describes **3.5.0**. Development artifacts and official signed distr
 - **Multiple selection** of fans (Ctrl/Shift+click), bulk actions, groups, renaming, saved profiles and **Undo (Ctrl+Z)**.
 - **Shortcuts**, local and global (they work in games).
 - **Dashboard with details**: click CPU, GPU, coolant, fans or memory to see up to 10 minutes of history, min/max/average, clocks, power, VRAM and the device list.
+- **Batteries** in Dashboard → Overview. Every 30 seconds the app checks the receivers for the G915 X LIGHTSPEED TKL, G502 X LIGHTSPEED and PRO X Wireless, plus DualSense, DualSense Edge and 8BitDo SN30 Pro (D-input) controllers. Battery readings work without G HUB. The ≈ symbol marks estimates. If the PRO X is already charging at startup or its voltage is ambiguous, only status and voltage may be available. On Bluetooth DualSense controllers, reading calibration enables full reports when needed.
 - **Full color picker**: saturation × brightness square with a hue bar, hex code and fine RGB tuning.
 - **Customizable LCD**: build the layout (main value, up to 4 secondary values, title, ring, background photo) or show photos and GIFs as a slideshow, with rotation and an overlaid metric. The preview uses the same renderer as the display.
 - **LCD sync**. The ring follows the fan animation clock. The LCD page shows the send rate and USB write time and offers optional LED gamma correction. LinkFlow streams frames from the PC. For onboard lighting and screen settings, see [TITAN Device Memory Mode](https://www.corsair.com/us/en/explorer/diy-builder/cpu-coolers/icue-link-titan-240-360-rx-lcd/).
@@ -54,7 +55,7 @@ Download **`LinkFlow-Setup-<version>.exe`** from [Releases](https://github.com/L
 - The installer copies LinkFlow to `Program Files`, installs the **Windows service** (recommended) and, if you want, opens LinkFlow in the tray when you sign in.
 - Development packages are explicitly named `LinkFlow-Dev-Setup-<version>.exe` / `LinkFlow-<version>-dev-portable.zip`; they do not claim a verified publisher. Official packages require the signing configuration described below.
 - **Close iCUE** before using it: both can't control the hub at the same time.
-- Optional: **Corsair DDR5 memory RGB** needs [PawnIO](https://pawnio.eu/) installed; **Logitech peripherals** need G HUB open with "Allow games & applications to control illumination" turned on.
+- Optional: **Corsair DDR5 memory RGB** needs [PawnIO](https://pawnio.eu/) installed; **Logitech lighting** needs G HUB open with "Allow games & applications to control illumination" turned on.
 - To remove it, use **Windows Settings → Apps**.
 
 There is also a **portable** version (`LinkFlow-<version>-portable.zip`): extract it and open `LinkFlow.App.exe`.
