@@ -51,6 +51,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     public IEngineClient Engine => _engine;
+    public BatteryPanelViewModel Batteries { get; } = new();
     public AlertsViewModel AlertCenter { get; }
 
     /// <summary>Faixa do modo de segurança no topo da janela.</summary>
@@ -542,6 +543,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        Batteries.Dispose();
         DisposeUiWork();
         DisposeOperations();
         DisposeFleet();

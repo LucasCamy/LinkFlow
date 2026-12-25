@@ -16,6 +16,7 @@ Este README descreve a **3.5.0**. Os artefatos de desenvolvimento e a distribui�
 - **Seleção múltipla** de ventoinhas (Ctrl/Shift+clique), ações em lote, grupos, renomear, perfis salvos e **Desfazer (Ctrl+Z)**.
 - **Atalhos** locais e globais (funcionam em jogos).
 - **Painel com detalhes**: clique em CPU, GPU, líquido, ventoinhas ou memória para ver histórico de até 10 minutos, mínimo/máximo/média, clock, potência, VRAM e a lista de dispositivos.
+- **Baterias** em Painel → Visão geral. O app consulta os receptores do G915 X LIGHTSPEED TKL, G502 X LIGHTSPEED e PRO X Wireless e os controles DualSense, DualSense Edge e 8BitDo SN30 Pro (D-input) a cada 30 segundos, sem G HUB. O símbolo ≈ indica uma estimativa. Se o PRO X já estiver carregando ao iniciar o app ou a tensão for ambígua, o painel pode mostrar apenas o estado e a tensão. No DualSense via Bluetooth, ler a calibração ativa os relatórios completos quando necessário.
 - **Seletor de cor completo**: quadro de saturação × brilho com barra de matiz, código hex e ajuste fino RGB.
 - **LCD personalizável**: monte o quadro (informação principal, até 4 secundárias, título, anel, foto de fundo) ou mostre fotos e GIFs com apresentação de slides, rotação e informação sobreposta. A prévia usa o mesmo renderizador do display.
 - **[Sincronização do LCD e memória do TITAN](docs/lcd-titan.md)**. O anel acompanha o relógio das ventoinhas. A página LCD mostra a taxa de envio, o tempo de escrita USB e a opção de usar a gama dos LEDs.
@@ -59,7 +60,7 @@ Baixe o **`LinkFlow-Setup-<versão>.exe`** na página de [Releases](https://gith
 - O instalador copia o LinkFlow para `Arquivos de Programas`, instala o **serviço do Windows** (recomendado) e, se quiser, abre o LinkFlow na bandeja ao entrar no Windows.
 - Pacotes de desenvolvimento são identificados como `LinkFlow-Dev-Setup-<versão>.exe` / `LinkFlow-<versão>-dev-portable.zip` e não alegam publicador verificado. Pacotes oficiais exigem a configuração de assinatura descrita abaixo.
 - **Feche o iCUE** antes de usar: os dois não podem controlar o hub ao mesmo tempo.
-- Opcional: **RGB das memórias Corsair DDR5** precisa do [PawnIO](https://pawnio.eu/) instalado; **periféricos Logitech** precisam do G HUB aberto com "Permitir que jogos e aplicativos controlem a iluminação" ligado.
+- Opcional: **RGB das memórias Corsair DDR5** precisa do [PawnIO](https://pawnio.eu/) instalado; **iluminação dos periféricos Logitech** precisa do G HUB aberto com "Permitir que jogos e aplicativos controlem a iluminação" ligado.
 - Para remover, use **Configurações do Windows → Aplicativos**.
 
 Também há a versão **portátil** (`LinkFlow-<versão>-portable.zip`): descompacte e abra `LinkFlow.App.exe`.
