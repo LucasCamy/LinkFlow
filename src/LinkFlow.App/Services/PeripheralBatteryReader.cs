@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using HidSharp;
 
@@ -9,6 +10,10 @@ internal sealed class PeripheralBatteryReader
     private readonly Dictionary<string, (PeripheralBattery Reading, DateTimeOffset At)> _lastReadings = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ProXBattery> _headsets = new(StringComparer.OrdinalIgnoreCase);
 
+    // O caminho distingue receptores iguais. Não guardar endereço Bluetooth nem série no ui.json.
+    internal static string DeviceKey(string path, string model) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToUpperInvariant() + "|" + model)));
+
     internal IReadOnlyList<PeripheralBattery> Read(CancellationToken token)
     {
         var result = new List<PeripheralBattery>();
@@ -17,6 +22,7 @@ internal sealed class PeripheralBatteryReader
         foreach (var d in DeviceList.Local.GetHidDevices())
         {
             token.ThrowIfCancellationRequested();
+            void Add(PeripheralBattery b) => result.Add(b with { DeviceId = DeviceKey(d.DevicePath, b.Name) });
             try
             {
                 if (d.VendorID == 0x046D && d.ProductID is 0xC547 or 0x0ABA && d.GetMaxOutputReportLength() == 20)
@@ -29,20 +35,20 @@ internal sealed class PeripheralBatteryReader
                         if (ReadHeadset(stream, battery, token) is { } item)
                         {
                             present.Add(path);
-                            result.Add(item);
+                            Add(item);
                         }
                     }
                     else
                     {
                         receivers.Add(d.DevicePath);
-                        if (ReadLightspeed(d, token) is { } peripheral) result.Add(peripheral);
+                        if (ReadLightspeed(d, token) is { } peripheral) Add(peripheral);
                     }
                 }
                 else if (PeripheralBattery.ControllerName(d.VendorID, d.ProductID) is string name &&
                          d.GetMaxInputReportLength() is 32 or 64 or 78)
                 {
                     using var stream = Open(d);
-                    result.Add(ReadController(stream, d, token) ?? new(name, null, BatteryState.Unknown));
+                    Add(ReadController(stream, d, token) ?? new(name, null, BatteryState.Unknown));
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

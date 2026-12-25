@@ -8,6 +8,7 @@ public sealed class UiSettings
     public bool CloseToTray { get; set; } = true;
     public bool MinimizeToTray { get; set; } = true;
     public bool ShowTrayTemperature { get; set; } = true;
+    public Dictionary<string, BatteryAlertPreference>? BatteryAlerts { get; set; }
     public bool AlertNotifications { get; set; } = true;
     public bool CheckForAppUpdates { get; set; } = true;
     public bool GlobalHotkeys { get; set; } = true;
