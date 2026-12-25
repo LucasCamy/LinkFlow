@@ -760,7 +760,9 @@ public partial class App : Application
             await w.OpenHardwareDetailAsync(hardwareKind);
             await Task.Delay(1500);
         }
-        if (Options.ScreenshotPage == 6 && Options.ScreenshotDetail == "compatibility")
+        if (Options.ScreenshotPage == 7 && Options.Simulate && Options.ScreenshotDetail == "monitor")
+            w.WindowsView.HealthTab.IsSelected = true;
+        else if (Options.ScreenshotPage == 6 && Options.ScreenshotDetail == "compatibility")
             await w.ShowHardwareCompatibilityAsync();
         else if (Options.ScreenshotPage == 6 && Options.ScreenshotDetail == "controllers")
             await w.ShowHardwareControllersAsync();

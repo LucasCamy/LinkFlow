@@ -144,6 +144,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         SnapshotApplied?.Invoke();
     }
 
+    internal void ReportWindowsAlert(LinkFlow.App.Services.HealthNotice notice) =>
+        OnEngineAlert(new EngineAlert
+        {
+            Key = "windows-" + notice.Key, Title = LinkFlow.App.Resources.Strings.Health_Title,
+            Message = notice.Text, Severity = AlertSeverity.Warning
+        });
+
     private void OnEngineAlert(EngineAlert alert) => _dispatcher.BeginInvoke(() =>
     {
         if (Volatile.Read(ref _disposed) != 0) return;

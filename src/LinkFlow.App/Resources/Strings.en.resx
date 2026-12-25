@@ -4412,4 +4412,57 @@
   <data name="DrvC_AssistantPending" xml:space="preserve"><value>The assistant selects packages without reporting a target version to LinkFlow. Complete and close the manufacturer's window, then select Finished in manufacturer. The inventory will refresh without claiming automatic success.</value></data>
   <data name="DrvC_VerificationUnconfirmed" xml:space="preserve"><value>Follow-up ended; the version was not confirmed. You can check again after completing the installer or restarting Windows.</value></data>
   <data name="DrvC_PreviewLicense" xml:space="preserve"><value>Demo terms for inspecting the review. No actual license will be accepted and no driver will be installed in this capture.</value></data>
+  <data name="Health_Tab" xml:space="preserve"><value>Monitor</value></data>
+  <data name="Health_Title" xml:space="preserve"><value>Windows monitor</value></data>
+  <data name="Health_Live" xml:space="preserve"><value>Samples every 5 s while this tab is open. Up to 10 min of history.</value></data>
+  <data name="Health_CpuHigh" xml:space="preserve"><value>CPU at or above 95% for a minute. Review apps in Task Manager.</value></data>
+  <data name="Health_RamHigh" xml:space="preserve"><value>Memory at or above 90% for a minute. Review the largest applications.</value></data>
+  <data name="Health_Growing" xml:space="preserve"><value>{0} gained {1:N0} handles in about 2 min. Check whether the count keeps growing.</value></data>
+  <data name="Health_NetEvent" xml:space="preserve"><value>Windows reported a port allocation failure. Check the network if new connections fail.</value></data>
+  <data name="Health_BtEvent" xml:space="preserve"><value>A Bluetooth input device stopped responding. Check its battery and range if unexpected.</value></data>
+  <data name="Health_Missing" xml:space="preserve"><value>Executable not found</value></data>
+  <data name="Health_MissingHint" xml:space="preserve"><value>Verify each path before removing an entry. Only direct executables on local fixed drives are checked.</value></data>
+  <data name="Health_Startup" xml:space="preserve"><value>Startup</value></data>
+  <data name="Health_StartupCount" xml:space="preserve"><value>{0} registered entries · {1} marked as disabled</value></data>
+  <data name="Health_StartupHint" xml:space="preserve"><value>Review Run keys and startup folders. Keep sync and peripheral tools you use.</value></data>
+  <data name="Health_Services" xml:space="preserve"><value>Running services</value></data>
+  <data name="Health_ServiceCount" xml:space="preserve"><value>{0} running · {1} automatic</value></data>
+  <data name="Health_ServiceHint" xml:space="preserve"><value>Check what each service does before changing startup. Keep security and driver services.</value></data>
+  <data name="Health_External" xml:space="preserve"><value>Running automatic services outside the Windows folder</value></data>
+  <data name="Health_Disabled" xml:space="preserve"><value>Marked as disabled</value></data>
+  <data name="Health_Registered" xml:space="preserve"><value>Registered at startup</value></data>
+  <data name="Health_Process" xml:space="preserve"><value>Tracked process</value></data>
+  <data name="Health_Pick" xml:space="preserve"><value>Select a process to track open handles. Switching processes resets the charts.</value></data>
+  <data name="Health_Session" xml:space="preserve"><value>{0} samples  ·  {1:HH:mm:ss}</value></data>
+  <data name="Health_Handles" xml:space="preserve"><value>Handles</value></data>
+  <data name="Health_Delta" xml:space="preserve"><value>{0:+#,0;-#,0;0} since chart start</value></data>
+  <data name="Health_Network" xml:space="preserve"><value>Established TCP</value></data>
+  <data name="Health_Ports" xml:space="preserve"><value>Local UDP ports ({0})</value></data>
+  <data name="Health_CPU" xml:space="preserve"><value>CPU usage</value></data>
+  <data name="Health_RAM" xml:space="preserve"><value>Memory</value></data>
+  <data name="Health_Pressure" xml:space="preserve"><value>Alert at {0}% for 1 min</value></data>
+  <data name="Health_History" xml:space="preserve"><value>Events in the last 7 days</value></data>
+  <data name="Health_Events" xml:space="preserve"><value>{0} TCP failures · {1} UDP failures · {2} Bluetooth input disconnects</value></data>
+  <data name="Health_More" xml:space="preserve"><value>{0} service failures · {1} unexpected restarts. Event counts do not identify a cause.</value></data>
+  <data name="Health_Capped" xml:space="preserve"><value>Only the 500 latest events were read.</value></data>
+  <data name="Health_NoLog" xml:space="preserve"><value>Event history unavailable.</value></data>
+  <data name="Health_Audit" xml:space="preserve"><value>Startup and services</value></data>
+  <data name="Health_AuditHint" xml:space="preserve"><value>Review programs, shortcuts and automatic services. This local check leaves your system unchanged.</value></data>
+  <data name="Health_Scan" xml:space="preserve"><value>Scan</value></data>
+  <data name="Health_Partial" xml:space="preserve"><value>Partial results. Windows restricted some data.</value></data>
+  <data name="Health_Failed" xml:space="preserve"><value>Could not read the data. Try again.</value></data>
+  <data name="Health_NoProcess" xml:space="preserve"><value>The process exited or became unavailable. Select another process.</value></data>
+  <data name="Health_Alerts" xml:space="preserve"><value>Session alerts</value></data>
+  <data name="Health_Demo" xml:space="preserve"><value>Preview with simulated data</value></data>
+  <data name="Health_Idle" xml:space="preserve"><value>No new alerts. Handle growth needs at least 2 min of observation.</value></data>
+  <data name="Health_Export" xml:space="preserve"><value>Copy summary</value></data>
+  <data name="Health_Task" xml:space="preserve"><value>Task Manager</value></data>
+  <data name="Health_Refresh" xml:space="preserve"><value>Refresh processes</value></data>
+  <data name="Health_Save" xml:space="preserve"><value>Export CSV</value></data>
+  <data name="Health_Saved" xml:space="preserve"><value>Samples saved. The CSV omits names, paths and network addresses.</value></data>
+  <data name="Health_SaveError" xml:space="preserve"><value>Unable to save the CSV. Check the folder and try again.</value></data>
+  <data name="Health_NetworkTip" xml:space="preserve"><value>Network  ·  If a connection fails, compare its time with events 4231 and 4266. A single event does not prove port exhaustion.</value></data>
+  <data name="Health_BluetoothTip" xml:space="preserve"><value>Bluetooth  ·  Turning off a controller may also cause event 2. For unexpected drops, check the battery and track Bluetooth service handles.</value></data>
+  <data name="Health_PowerTip" xml:space="preserve"><value>Power  ·  Compare event 41 with the time of freezes or power cuts before changing the plan.</value></data>
+  <data name="Health_ServiceTip" xml:space="preserve"><value>Services  ·  Check events 7031 and 7034 in the System log for repeated failures of the same service.</value></data>
 </root>

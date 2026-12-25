@@ -158,6 +158,10 @@
                 </ScrollViewer>
             </TabItem>
 
+            <TabItem Header="{x:Static r:Strings.Health_Tab}" x:Name="HealthTab" Style="{StaticResource SystemTab}">
+                <views:WindowsHealthPage/>
+            </TabItem>
+
             <TabItem Header="{x:Static r:Strings.Win_Diagnostico}" Style="{StaticResource SystemTab}">
                 <ScrollViewer Style="{StaticResource SystemScroll}">
                     <StackPanel Margin="0,0,0,24">

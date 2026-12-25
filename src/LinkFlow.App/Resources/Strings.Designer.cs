@@ -5039,6 +5039,483 @@ namespace LinkFlow.App.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Alertas desta sessão.
+        /// </summary>
+        public static string Health_Alerts {
+            get {
+                return ResourceManager.GetString("Health_Alerts", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Inicialização e serviços.
+        /// </summary>
+        public static string Health_Audit {
+            get {
+                return ResourceManager.GetString("Health_Audit", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Revise programas, atalhos e serviços automáticos. A consulta é local e não altera o sistema..
+        /// </summary>
+        public static string Health_AuditHint {
+            get {
+                return ResourceManager.GetString("Health_AuditHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Bluetooth  ·  Desligar um controle também pode gerar o evento 2. Se a queda for inesperada, confira a bateria e acompanhe os handles do serviço Bluetooth..
+        /// </summary>
+        public static string Health_BluetoothTip {
+            get {
+                return ResourceManager.GetString("Health_BluetoothTip", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Um periférico Bluetooth parou de responder. Verifique a carga e o alcance se a desconexão foi inesperada..
+        /// </summary>
+        public static string Health_BtEvent {
+            get {
+                return ResourceManager.GetString("Health_BtEvent", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Só os 500 eventos mais recentes foram lidos..
+        /// </summary>
+        public static string Health_Capped {
+            get {
+                return ResourceManager.GetString("Health_Capped", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Uso da CPU.
+        /// </summary>
+        public static string Health_CPU {
+            get {
+                return ResourceManager.GetString("Health_CPU", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to CPU em 95% ou mais por um minuto. Confira o uso por aplicativo no Gerenciador de Tarefas..
+        /// </summary>
+        public static string Health_CpuHigh {
+            get {
+                return ResourceManager.GetString("Health_CpuHigh", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0:+#,0;-#,0;0} desde o início do gráfico.
+        /// </summary>
+        public static string Health_Delta {
+            get {
+                return ResourceManager.GetString("Health_Delta", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Demonstração com dados simulados.
+        /// </summary>
+        public static string Health_Demo {
+            get {
+                return ResourceManager.GetString("Health_Demo", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Marcado como desativado.
+        /// </summary>
+        public static string Health_Disabled {
+            get {
+                return ResourceManager.GetString("Health_Disabled", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Falhas TCP ({0}) · Falhas UDP ({1}) · Perdas de contato Bluetooth ({2}).
+        /// </summary>
+        public static string Health_Events {
+            get {
+                return ResourceManager.GetString("Health_Events", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Copiar resumo.
+        /// </summary>
+        public static string Health_Export {
+            get {
+                return ResourceManager.GetString("Health_Export", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Automáticos em execução fora da pasta do Windows.
+        /// </summary>
+        public static string Health_External {
+            get {
+                return ResourceManager.GetString("Health_External", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Leitura indisponível. Tente novamente..
+        /// </summary>
+        public static string Health_Failed {
+            get {
+                return ResourceManager.GetString("Health_Failed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} acumulou {1:N0} handles em cerca de 2 min. Confira se o crescimento continua..
+        /// </summary>
+        public static string Health_Growing {
+            get {
+                return ResourceManager.GetString("Health_Growing", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Handles.
+        /// </summary>
+        public static string Health_Handles {
+            get {
+                return ResourceManager.GetString("Health_Handles", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Ocorrências em 7 dias.
+        /// </summary>
+        public static string Health_History {
+            get {
+                return ResourceManager.GetString("Health_History", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Sem alertas novos. Crescimento de handles exige pelo menos 2 min de observação..
+        /// </summary>
+        public static string Health_Idle {
+            get {
+                return ResourceManager.GetString("Health_Idle", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Amostras a cada 5 s enquanto esta aba estiver aberta. Histórico de até 10 min..
+        /// </summary>
+        public static string Health_Live {
+            get {
+                return ResourceManager.GetString("Health_Live", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Executável não encontrado.
+        /// </summary>
+        public static string Health_Missing {
+            get {
+                return ResourceManager.GetString("Health_Missing", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Confirme o caminho antes de remover a entrada. A verificação cobre executáveis diretos em discos locais..
+        /// </summary>
+        public static string Health_MissingHint {
+            get {
+                return ResourceManager.GetString("Health_MissingHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Falhas de serviço ({0}) · Reinícios inesperados ({1}). Consulte o diagnóstico para investigar as causas..
+        /// </summary>
+        public static string Health_More {
+            get {
+                return ResourceManager.GetString("Health_More", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to O Windows registrou uma falha ao reservar uma porta. Confira a rede se novas conexões falharem..
+        /// </summary>
+        public static string Health_NetEvent {
+            get {
+                return ResourceManager.GetString("Health_NetEvent", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to TCP estabelecidas.
+        /// </summary>
+        public static string Health_Network {
+            get {
+                return ResourceManager.GetString("Health_Network", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Rede  ·  Se uma conexão falhar, registre o horário e compare com os eventos 4231 e 4266. Uma ocorrência isolada não comprova falta de portas..
+        /// </summary>
+        public static string Health_NetworkTip {
+            get {
+                return ResourceManager.GetString("Health_NetworkTip", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Histórico de eventos indisponível..
+        /// </summary>
+        public static string Health_NoLog {
+            get {
+                return ResourceManager.GetString("Health_NoLog", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to O processo terminou ou ficou indisponível. Escolha outro processo..
+        /// </summary>
+        public static string Health_NoProcess {
+            get {
+                return ResourceManager.GetString("Health_NoProcess", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Leitura parcial. O Windows restringiu parte dos dados..
+        /// </summary>
+        public static string Health_Partial {
+            get {
+                return ResourceManager.GetString("Health_Partial", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Selecione o processo para acompanhar os recursos abertos. Trocar o processo reinicia os gráficos..
+        /// </summary>
+        public static string Health_Pick {
+            get {
+                return ResourceManager.GetString("Health_Pick", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Portas UDP locais ({0}).
+        /// </summary>
+        public static string Health_Ports {
+            get {
+                return ResourceManager.GetString("Health_Ports", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Energia  ·  Compare o evento 41 com o horário de travamentos ou quedas de energia antes de alterar o plano..
+        /// </summary>
+        public static string Health_PowerTip {
+            get {
+                return ResourceManager.GetString("Health_PowerTip", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Aviso em {0}% por 1 min.
+        /// </summary>
+        public static string Health_Pressure {
+            get {
+                return ResourceManager.GetString("Health_Pressure", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Processo acompanhado.
+        /// </summary>
+        public static string Health_Process {
+            get {
+                return ResourceManager.GetString("Health_Process", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Memória RAM.
+        /// </summary>
+        public static string Health_RAM {
+            get {
+                return ResourceManager.GetString("Health_RAM", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to RAM em 90% ou mais por um minuto. Revise os aplicativos de maior consumo..
+        /// </summary>
+        public static string Health_RamHigh {
+            get {
+                return ResourceManager.GetString("Health_RamHigh", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Atualizar processos.
+        /// </summary>
+        public static string Health_Refresh {
+            get {
+                return ResourceManager.GetString("Health_Refresh", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Registrado para iniciar.
+        /// </summary>
+        public static string Health_Registered {
+            get {
+                return ResourceManager.GetString("Health_Registered", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Exportar CSV.
+        /// </summary>
+        public static string Health_Save {
+            get {
+                return ResourceManager.GetString("Health_Save", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Amostras salvas. O CSV não inclui nomes, caminhos nem endereços de rede..
+        /// </summary>
+        public static string Health_Saved {
+            get {
+                return ResourceManager.GetString("Health_Saved", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Não foi possível gravar o CSV. Confira a pasta e tente novamente..
+        /// </summary>
+        public static string Health_SaveError {
+            get {
+                return ResourceManager.GetString("Health_SaveError", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Analisar.
+        /// </summary>
+        public static string Health_Scan {
+            get {
+                return ResourceManager.GetString("Health_Scan", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} em execução · {1} automáticos.
+        /// </summary>
+        public static string Health_ServiceCount {
+            get {
+                return ResourceManager.GetString("Health_ServiceCount", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Revise a função de cada serviço antes de mudar a inicialização. Preserve os serviços de proteção e drivers..
+        /// </summary>
+        public static string Health_ServiceHint {
+            get {
+                return ResourceManager.GetString("Health_ServiceHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Serviços em execução.
+        /// </summary>
+        public static string Health_Services {
+            get {
+                return ResourceManager.GetString("Health_Services", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Serviços  ·  Confira os eventos 7031 e 7034 no log Sistema e procure falhas repetidas do mesmo serviço..
+        /// </summary>
+        public static string Health_ServiceTip {
+            get {
+                return ResourceManager.GetString("Health_ServiceTip", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Amostras ({0})  ·  {1:HH:mm:ss}.
+        /// </summary>
+        public static string Health_Session {
+            get {
+                return ResourceManager.GetString("Health_Session", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Inicialização.
+        /// </summary>
+        public static string Health_Startup {
+            get {
+                return ResourceManager.GetString("Health_Startup", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} entradas registradas · {1} marcadas como desativadas.
+        /// </summary>
+        public static string Health_StartupCount {
+            get {
+                return ResourceManager.GetString("Health_StartupCount", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Revise os itens das chaves Run e das pastas de inicialização. Mantenha sincronização e periféricos que usa..
+        /// </summary>
+        public static string Health_StartupHint {
+            get {
+                return ResourceManager.GetString("Health_StartupHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Monitor.
+        /// </summary>
+        public static string Health_Tab {
+            get {
+                return ResourceManager.GetString("Health_Tab", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gerenciador de Tarefas.
+        /// </summary>
+        public static string Health_Task {
+            get {
+                return ResourceManager.GetString("Health_Task", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Monitor do Windows.
+        /// </summary>
+        public static string Health_Title {
+            get {
+                return ResourceManager.GetString("Health_Title", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Canal {0}.
         /// </summary>
         public static string Hw_Canal {
