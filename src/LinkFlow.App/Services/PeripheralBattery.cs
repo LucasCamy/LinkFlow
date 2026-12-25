@@ -3,6 +3,8 @@ namespace LinkFlow.App.Services;
 internal enum BatteryState { OnBattery, Charging, Full, Unknown }
 internal record PeripheralBattery(string Name, int? Percent, BatteryState State, bool Estimated = false, int? Millivolts = null, DateTimeOffset? LastSeen = null)
 {
+    internal string DeviceId { get; init; } = Name;
+
     internal static PeripheralBattery? Unified(string name, ReadOnlySpan<byte> data)
     {
         if (data.Length < 3 || data[0] > 100) return null;

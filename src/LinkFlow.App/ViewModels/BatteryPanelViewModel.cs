@@ -4,7 +4,7 @@ using LinkFlow.Core;
 
 namespace LinkFlow.App.ViewModels;
 
-public sealed class BatteryPanelViewModel : ObservableObject, IDisposable
+public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _refresh = new(0, 1);
@@ -25,9 +25,10 @@ public sealed class BatteryPanelViewModel : ObservableObject, IDisposable
         }, () => !_demo && !_busy && !_stop.IsCancellationRequested);
     }
 
-    internal void Start(bool demo)
+    internal void Start(bool demo, UiSettingsService settings)
     {
         _demo = demo;
+        if (!demo) AttachSettings(settings);
         if (demo)
         {
             Show([
@@ -76,24 +77,37 @@ public sealed class BatteryPanelViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
 
-    private void Show(IReadOnlyList<PeripheralBattery> readings, string status)
+    internal void Show(IReadOnlyList<PeripheralBattery> readings, string status)
     {
-        Items = readings.Select(b => new Item(b)).ToArray();
+        _latest = readings;
+        RememberDevices(readings);
+        UpdateItems();
+        CheckAlerts();
         Status = status;
-        OnPropertiesChanged(nameof(Items), nameof(Status));
+        OnPropertyChanged(nameof(Status));
     }
 
-    public void Dispose() => _stop.Cancel();
+    public void Dispose()
+    {
+        if (_settings != null) _settings.Changed -= SettingsChanged;
+        _stop.Cancel();
+    }
 
     public sealed class Item
     {
         private readonly PeripheralBattery _battery;
-        internal Item(PeripheralBattery battery) => _battery = battery;
-        public string Name => _battery.Name;
+        private readonly int _limit;
+        internal Item(PeripheralBattery battery, int limit = 20, string? label = null)
+        {
+            _battery = battery;
+            _limit = limit;
+            Name = label ?? battery.Name;
+        }
+        public string Name { get; }
         public bool HasLevel => _battery.Percent.HasValue;
         public int Level => _battery.Percent ?? 0;
         public bool IsStale => _battery.LastSeen.HasValue;
-        public bool IsLow => HasLevel && Level <= 20 && _battery.State == BatteryState.OnBattery;
+        public bool IsLow => BatteryAlertPolicy.IsLow(_battery, _limit);
         public bool IsCharging => _battery.State == BatteryState.Charging;
         public string Value => HasLevel ? $"{(_battery.Estimated ? "≈" : "")}{Level}%" : Fmt.Missing;
         public string Detail

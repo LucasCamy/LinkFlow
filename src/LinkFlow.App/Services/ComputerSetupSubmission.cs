@@ -44,6 +44,7 @@ internal static class ComputerSetupSubmission
         if (files?.Ui is { } ui)
             App.Current.Settings.Update(s =>
             {
+                if (ui.BatteryAlerts != null) s.BatteryAlerts = ui.BatteryAlerts;
                 s.CloseToTray = ui.CloseToTray; s.MinimizeToTray = ui.MinimizeToTray;
                 s.ShowTrayTemperature = ui.ShowTrayTemperature; s.AlertNotifications = ui.AlertNotifications; s.GlobalHotkeys = ui.GlobalHotkeys;
             });

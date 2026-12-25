@@ -140,6 +140,7 @@ public static class BackupService
             App.Current.Settings.Update(s =>
             {
                 // Só preferências: posição/tamanho da janela continuam os deste PC
+                if (ui.BatteryAlerts != null) s.BatteryAlerts = ui.BatteryAlerts;
                 s.CloseToTray = ui.CloseToTray;
                 s.MinimizeToTray = ui.MinimizeToTray;
                 s.ShowTrayTemperature = ui.ShowTrayTemperature;

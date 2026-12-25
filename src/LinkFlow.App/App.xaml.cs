@@ -222,7 +222,6 @@ public partial class App : Application
             foreach (var operation in SystemOperationJournal.Shared.Read().Where(o => o.State == WindowsOperationState.Unconfirmed).Take(10))
                 _engine.ReportExternalOperation(operation);
         }
-        _vm.Batteries.Start(_engine.IsSimulated || Options.Simulate || testRun);
         // O SDK Logitech fica na sessão do usuário, em uma fila independente.
         if (!_engine.IsSimulated && !testRun)
         {
@@ -246,11 +245,18 @@ public partial class App : Application
 
         if (testRun)
         {
+            _vm.Batteries.Start(true, Settings);
             _ = RunScreenshotAsync(Options.ScreenshotPath!);
             return;
         }
 
         SetupTray();
+        _vm.Batteries.LowBattery += (title, message) =>
+        {
+            try { _tray?.ShowNotification(title, message, System.Windows.Forms.ToolTipIcon.Warning); }
+            catch (Exception ex) { Log.Warn($"Aviso de bateria indisponível: {ex.GetType().Name}"); }
+        };
+        _vm.Batteries.Start(_engine.IsSimulated || Options.Simulate, Settings);
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
         if (Options.StartInTray && !_activateWhenReady)
@@ -734,6 +740,8 @@ public partial class App : Application
         if (Options.ScreenshotHeight is { } height) w.Height = height;
         w.Show();
         w.SelectPage(Options.ScreenshotPage);
+        if (Options.ScreenshotPage == 0 && Options.ScreenshotDetail == "battery-alerts")
+            w.ViewModel.Batteries.EditingAlerts = true;
         if (Options.ScreenshotPage == 1 && Options.ScreenshotDetail == "devices") w.ShowFanDevices();
         if (Options.ScreenshotPage == 3) w.ForceLcdPreview();
 
@@ -759,7 +767,7 @@ public partial class App : Application
             captureWindow = Services.SetupPreview.Open(w, setupDetail, Options.ScreenshotWidth, Options.ScreenshotHeight);
         else if (Options.ScreenshotPage == 8 && Options.Simulate)
             captureWindow = w.DriversView.PreparePreview(Options.ScreenshotDetail) ?? w;
-        else if (Options.ScreenshotDetail != null)
+        else if (Options.ScreenshotDetail is not (null or "battery-alerts"))
         {
             w.ViewModel.OpenDetail(Options.ScreenshotDetail);
             await Task.Delay(1500);

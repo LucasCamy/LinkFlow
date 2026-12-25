@@ -204,9 +204,33 @@
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource SystemLinkButton}" Content="{Binding RefreshText}"
                                             Command="{Binding Refresh}" Margin="8,-4,-6,0"/>
+                                    <ToggleButton DockPanel.Dock="Right" Content="{Binding AlertsText}" IsChecked="{Binding EditingAlerts}"
+                                                  Style="{StaticResource Chip}" Margin="8,0,0,0" Padding="12,5"/>
                                     <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" Style="{StaticResource SystemSectionTitle}" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding Status}" Style="{StaticResource SystemDetail}" Margin="12,0,0,0" VerticalAlignment="Center"/>
                                 </DockPanel>
+                                <StackPanel Visibility="{Binding EditingAlerts, Converter={StaticResource BoolToVis}}" Margin="0,8,0,4">
+                                    <TextBlock Text="{Binding AlertHelp}" Style="{StaticResource SystemDetail}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding PairHelp}" Style="{StaticResource SystemDetail}" TextWrapping="Wrap"
+                                               Visibility="{Binding NoDevices, Converter={StaticResource BoolToVis}}"/>
+                                    <ItemsControl ItemsSource="{Binding AlertOptions}" Margin="0,4,-16,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <c:AdaptiveUniformGrid MinItemWidth="350" MaxColumns="2"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,6,16,2">
+                                                    <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Choices}" Width="128"
+                                                              SelectedIndex="{Binding Threshold, Mode=TwoWay}" Margin="10,0,0,0"
+                                                              AutomationProperties.Name="{Binding AccessibleName}"/>
+                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
                                 <ItemsControl ItemsSource="{Binding Items}" Margin="0,0,-12,0">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
