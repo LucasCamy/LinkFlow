@@ -1,10 +1,11 @@
 namespace LinkFlow.App.Services;
 
-internal enum BatteryState { OnBattery, Charging, Full, Unknown, Connected, ReceiverOnly }
+internal enum BatteryState { OnBattery, Charging, Full, Unknown, Connected, ReceiverOnly, DockEstimate }
 internal record PeripheralBattery(string Name, int? Percent, BatteryState State, bool Estimated = false, int? Millivolts = null, DateTimeOffset? LastSeen = null)
 {
     internal string DeviceId { get; init; } = Name;
     internal TimeSpan? Runtime { get; init; }
+    internal int DockCycles { get; init; }
 
     internal static PeripheralBattery? Unified(string name, ReadOnlySpan<byte> data)
     {
