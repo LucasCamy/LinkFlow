@@ -37,10 +37,11 @@ public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposabl
             Show([
                 new("Logitech G915 X LIGHTSPEED TKL", 86, BatteryState.OnBattery),
                 new("Logitech G502 X LIGHTSPEED", 76, BatteryState.OnBattery),
-                new("Logitech PRO X Wireless", 16, BatteryState.Charging, true, 3766),
+                new("Logitech PRO X Wireless", 16, BatteryState.OnBattery, true, 3650) { Runtime = ProXBattery.Runtime(16) },
                 new("DualSense", 25, BatteryState.OnBattery, true),
                 new("DualSense Edge", 35, BatteryState.OnBattery, true),
-                new("8BitDo SN30 Pro", 10, BatteryState.OnBattery)
+                new("8BitDo SN30 Pro", 10, BatteryState.OnBattery),
+                new("8BitDo Pro 3", null, BatteryState.Connected)
             ], T("Simulação", "Simulation"));
             return;
         }
@@ -93,7 +94,7 @@ public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposabl
                 {
                     readings = await Task.Run(() => reader.Read(token), token);
                     status = readings.Count == 0 ? T("Nenhum dispositivo compatível detectado", "No supported devices detected")
-                        : T("Atualizado às ", "Updated at ") + DateTime.Now.ToString("T", UiLanguage.Culture);
+                        : string.Empty;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -136,7 +137,7 @@ public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposabl
     {
         private readonly PeripheralBattery _battery;
         private readonly int _limit;
-        internal Item(PeripheralBattery battery, int limit = 20, string? label = null)
+        internal Item(PeripheralBattery battery, int limit = BatteryAlertPolicy.DefaultLimit, string? label = null)
         {
             _battery = battery;
             _limit = limit;
@@ -149,22 +150,35 @@ public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposabl
         public bool IsLow => BatteryAlertPolicy.IsLow(_battery, _limit);
         public bool IsCharging => _battery.State == BatteryState.Charging;
         public string Value => HasLevel ? $"{(_battery.Estimated ? "≈" : "")}{Level}%" : Fmt.Missing;
+        private static string Duration(TimeSpan runtime)
+        {
+            if (runtime.TotalMinutes < 5) return "<5 min";
+            int minutes = (int)Math.Round(runtime.TotalMinutes / 5) * 5;
+            if (minutes < 60) return $"≈{minutes} min";
+            return minutes % 60 == 0 ? $"≈{minutes / 60} h" : $"≈{minutes / 60} h {minutes % 60} min";
+        }
+
         public string Detail
         {
             get
             {
-                if (_battery.LastSeen is { } last)
-                    return T("Última leitura às ", "Last seen at ") + last.ToString("T", UiLanguage.Culture);
+                if (IsStale) return T("Sem sinal · Última leitura", "No signal · Last reading");
                 string mode = _battery.State switch
                 {
+                    BatteryState.ReceiverOnly => T("Apenas o receptor detectado", "Only the receiver detected"),
                     BatteryState.Charging => T("Carregando", "Charging"),
                     BatteryState.Full => T("Carga completa", "Fully charged"),
                     BatteryState.OnBattery when IsLow => T("Bateria baixa", "Low battery"),
                     BatteryState.OnBattery => T("Em uso", "On battery"),
-                    _ => HasLevel ? T("Conectado", "Connected") : T("Leitura indisponível", "Reading unavailable")
+                    _ when HasLevel => T("Conectado", "Connected"),
+                    BatteryState.Connected => T("Conectado · Carga indisponível", "Connected · Charge unavailable"),
+                    _ => T("Leitura indisponível", "Reading unavailable")
                 };
-                if (_battery.Estimated) mode += T(" · Estimativa", " · Estimated");
-                if (_battery.Millivolts is int mv) mode += $" · {mv} mV";
+                if (Level is > 0 and <= 100 && _battery.Runtime is { } runtime && runtime > TimeSpan.Zero)
+                {
+                    string duration = Duration(runtime);
+                    mode += T($" · Autonomia {duration}", $" · {duration} of use left");
+                }
                 return mode;
             }
         }

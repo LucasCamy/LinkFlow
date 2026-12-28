@@ -22,6 +22,19 @@ internal sealed class ProXBattery
         (4049,40), (4078,50), (4115,60), (4164,70), (4200,76.08)
     ];
 
+    // Minutos de uso restantes na curva de descarga de referência do PRO X,
+    // em passos de 5%. A descarga acelera perto do fim. Não é tempo até carregar.
+    private static readonly int[] MinutesLeft =
+        [0, 16, 42, 82, 148, 214, 280, 351, 423, 494, 565, 635, 708, 780, 854, 928, 1005, 1080, 1155, 1232, 1312];
+
+    internal static TimeSpan? Runtime(double? percent)
+    {
+        if (percent is not (> 0 and <= 100)) return null;
+        double step = percent.Value / 5;
+        int i = Math.Min((int)step, MinutesLeft.Length - 2);
+        return TimeSpan.FromMinutes(MinutesLeft[i] + (step - i) * (MinutesLeft[i + 1] - MinutesLeft[i]));
+    }
+
     private double? _floor;
     private int? _lastDischarge;
     private long? _lastTick;
@@ -77,6 +90,9 @@ internal sealed class ProXBattery
             percent = 100;
         }
         return new("Logitech PRO X Wireless", percent is double p ? (int)Math.Round(p) : null,
-            state, Estimated: percent.HasValue && flags != 7, Millivolts: mv);
+            state, Estimated: percent.HasValue && flags != 7, Millivolts: mv)
+        {
+            Runtime = Runtime(percent)
+        };
     }
 }

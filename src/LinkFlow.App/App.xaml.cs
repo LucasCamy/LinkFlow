@@ -741,8 +741,12 @@ public partial class App : Application
         if (Options.ScreenshotHeight is { } height) w.Height = height;
         w.Show();
         w.SelectPage(Options.ScreenshotPage);
-        if (Options.ScreenshotPage == 0 && Options.ScreenshotDetail == "battery-alerts")
+        if (Options.ScreenshotDetail == "battery-alerts")
+        {
+            w.SelectPage(5);
+            w.AppSettingsPage.ShowSafety();
             w.ViewModel.Batteries.EditingAlerts = true;
+        }
         if (Options.ScreenshotPage == 1 && Options.ScreenshotDetail == "devices") w.ShowFanDevices();
         if (Options.ScreenshotPage == 3) w.ForceLcdPreview();
 

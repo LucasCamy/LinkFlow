@@ -1,9 +1,10 @@
 namespace LinkFlow.App.Services;
 
-internal enum BatteryState { OnBattery, Charging, Full, Unknown }
+internal enum BatteryState { OnBattery, Charging, Full, Unknown, Connected, ReceiverOnly }
 internal record PeripheralBattery(string Name, int? Percent, BatteryState State, bool Estimated = false, int? Millivolts = null, DateTimeOffset? LastSeen = null)
 {
     internal string DeviceId { get; init; } = Name;
+    internal TimeSpan? Runtime { get; init; }
 
     internal static PeripheralBattery? Unified(string name, ReadOnlySpan<byte> data)
     {
@@ -18,10 +19,25 @@ internal record PeripheralBattery(string Name, int? Percent, BatteryState State,
         return new(name, data[0], state);
     }
 
+    // Esses PIDs são compartilhados por vários modelos. O receptor 3109 não
+    // confirma o vínculo. No 310B só contar a coleção de gamepad, sem usar
+    // a carga "cheia" do Xbox com fio virtual nem mudar o modo do receptor.
+    internal static PeripheralBattery? Pro3Receiver(int product, int length, string? name)
+    {
+        if (name?.Contains("8BitDo Pro 3 Receiver", StringComparison.OrdinalIgnoreCase) != true) return null;
+        return (product, length) switch
+        {
+            (0x310B, 15) => new("8BitDo Pro 3", null, BatteryState.Connected),
+            (0x3109, 64) => new("8BitDo Pro 3", null, BatteryState.ReceiverOnly),
+            _ => null
+        };
+    }
+
     internal static string? ControllerName(int vendor, int product) => (vendor, product) switch
     {
         (0x054C, 0x0CE6) => "DualSense",
         (0x054C, 0x0DF2) => "DualSense Edge",
+        (0x2DC8, 0x6009) => "8BitDo Pro 3",
         (0x2DC8, 0x6101) => "8BitDo SN30 Pro",
         _ => null
     };
@@ -31,9 +47,11 @@ internal record PeripheralBattery(string Name, int? Percent, BatteryState State,
         if (ControllerName(vendor, product) is not { } name || report.IsEmpty) return null;
         if (vendor == 0x2DC8)
         {
-            // SN30 Pro em D-input. O relatório 6 traz o percentual HID padrão.
-            if (report.Length != 32 || report[0] is not (4 or 6)) return null;
-            int value = report[0] == 4 ? report[14] : report[1];
+            // Em D-input o nível fica no byte 14 do relatório de estado.
+            // O relatório 6 traz apenas o percentual HID padrão.
+            if (report.Length != 32 && !(product == 0x6009 && report.Length == 34)) return null;
+            if (report[0] is not (4 or 6) && !(product == 0x6009 && report[0] == 1)) return null;
+            int value = report[0] == 6 ? report[1] : report[14];
             int level = value & 127;
             if (level > 100 || (report[0] == 6 && value > 100)) return null;
             return new(name, level, level == 100 ? BatteryState.Full :

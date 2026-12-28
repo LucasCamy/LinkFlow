@@ -12,17 +12,17 @@ public sealed partial class BatteryPanelViewModel
     private bool _editing;
 
     internal event Action<string, string>? LowBattery;
-    public string AlertsText => T("Alertas", "Alerts");
+    public string AlertsText => T("Alertas de bateria", "Battery alerts");
     public bool EditingAlerts
     {
         get => _editing;
         set => SetProperty(ref _editing, value);
     }
     public string AlertHelp => !_notificationsEnabled
-        ? T("As notificações do Windows estão desativadas no LinkFlow. Ative-as em Configurações → Segurança.",
-            "Windows notifications are off in LinkFlow. Enable them in Settings → Safety.")
-        : T("Escolha quando receber o aviso de bateria baixa de cada dispositivo. As alterações são salvas automaticamente.",
-            "Notify me when the battery reaches or falls below the limit. Changes are saved automatically.");
+        ? T("O painel destaca a bateria baixa a partir de 10% por padrão. Os avisos do Windows estão desativados.",
+            "The dashboard highlights low batteries at 10% by default. Windows notifications are off.")
+        : T("O limite padrão é 10%. Escolha outro limite para cada dispositivo se quiser.",
+            "The default threshold is 10%. You can change it for each device.");
     public bool NoDevices => AlertOptions.Count == 0;
     public string PairHelp => T("Conecte um dispositivo para configurar o primeiro alerta.",
         "Connect a device to set up your first alert.");
@@ -55,6 +55,7 @@ public sealed partial class BatteryPanelViewModel
         Dictionary<string, BatteryAlertPreference>? next = null;
         foreach (var battery in readings)
         {
+            if (!battery.Percent.HasValue) continue;
             if (_preferences.TryGetValue(battery.DeviceId, out var entry) && entry?.Name == battery.Name) continue;
             next ??= new(_preferences);
             next[battery.DeviceId] = new(battery.Name);
@@ -84,16 +85,27 @@ public sealed partial class BatteryPanelViewModel
         if (!_preferences.TryGetValue(id, out var old) || old == null) return;
         _alerts.Reset(id);
         // Conservar o controle e o foco enquanto o usuário navega pelas opções.
-        _preferences = new(_preferences) { [id] = old with { Threshold = value } };
+        _preferences = new(_preferences) { [id] = old with { Threshold = value, Customized = true } };
         _settings?.Update(s => s.BatteryAlerts = _preferences);
         UpdateItems();
     }
 
-    private int Limit(PeripheralBattery b) => _preferences.GetValueOrDefault(b.DeviceId)?.Limit ?? 20;
+    private int Limit(PeripheralBattery b) => _preferences.GetValueOrDefault(b.DeviceId)?.Limit ?? BatteryAlertPolicy.DefaultLimit;
 
     private void UpdateItems()
     {
-        Items = _latest.Select(b => new Item(b, Limit(b), Label(b.DeviceId, b.Name))).ToArray();
+        var models = _latest.ToLookup(b => b.Name);
+        Items = _latest.Select(b =>
+        {
+            var matches = models[b.Name];
+            string name = b.Name;
+            if (matches.Count() > 1)
+            {
+                int number = matches.TakeWhile(other => other.DeviceId != b.DeviceId).Count() + 1;
+                name = b.Percent.HasValue ? Label(b.DeviceId, b.Name) : $"{b.Name} · {number}";
+            }
+            return new Item(b, Limit(b), name);
+        }).ToArray();
         OnPropertyChanged(nameof(Items));
     }
 

@@ -104,7 +104,7 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="{x:Static r:Strings.Set_Seguranca}" Style="{StaticResource SystemTab}">
+            <TabItem x:Name="SafetyTab" Header="{x:Static r:Strings.Set_Seguranca}" Style="{StaticResource SystemTab}">
                 <ScrollViewer Style="{StaticResource SystemScroll}">
                     <StackPanel Margin="0,0,0,24">
                         <Border Style="{StaticResource SystemPanel}" Margin="0,0,0,12">
@@ -145,6 +145,34 @@
                                                 <TextBlock Text="{x:Static r:Strings.Set_MostraAvisosLinkFlowArea}" Style="{StaticResource SystemDetail}"/>
                                             </StackPanel>
                                         </CheckBox>
+                                    </Border>
+                                    <Border Style="{StaticResource SystemRow}" DataContext="{Binding Batteries}">
+                                        <StackPanel>
+                                            <ToggleButton Content="{Binding AlertsText}" IsChecked="{Binding EditingAlerts}"
+                                                          Style="{StaticResource Chip}" HorizontalAlignment="Left" Padding="12,5"/>
+                                            <StackPanel Visibility="{Binding EditingAlerts, Converter={StaticResource BoolToVis}}" Margin="0,8,0,4">
+                                                <TextBlock Text="{Binding AlertHelp}" Style="{StaticResource SystemDetail}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding PairHelp}" Style="{StaticResource SystemDetail}" TextWrapping="Wrap"
+                                                           Visibility="{Binding NoDevices, Converter={StaticResource BoolToVis}}"/>
+                                                <ItemsControl ItemsSource="{Binding AlertOptions}" Margin="0,4,-16,0">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <c:AdaptiveUniformGrid MinItemWidth="350" MaxColumns="2"/>
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <DockPanel Margin="0,6,16,2">
+                                                                <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Choices}" Width="128"
+                                                                          SelectedIndex="{Binding Threshold, Mode=TwoWay}" Margin="10,0,0,0"
+                                                                          AutomationProperties.Name="{Binding AccessibleName}"/>
+                                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                            </DockPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </StackPanel>
                                     </Border>
                                 </StackPanel>
                             </StackPanel>

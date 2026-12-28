@@ -11,6 +11,7 @@ public partial class SettingsPage : UserControl
 {
     public SettingsPage() => InitializeComponent();
 
+    public void ShowSafety() => SettingsTabs.SelectedItem = SafetyTab;
     public void ShowUpdates() => SettingsTabs.SelectedItem = UpdatesTab;
 
     private async void CheckUpdate_Click(object sender, RoutedEventArgs e) => await App.Current.Updates.CheckAsync();

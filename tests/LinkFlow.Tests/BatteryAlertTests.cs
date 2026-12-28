@@ -15,6 +15,37 @@ public sealed class BatteryAlertTests : IDisposable
     private static PeripheralBattery Mouse(int percent) => new("G502 X", percent, BatteryState.OnBattery);
 
     [Fact]
+    public async Task TenPercentReplacesLegacyDefaultsAndExplicitChoicesSurviveRestart()
+    {
+        File.WriteAllText(Path.Combine(_directory, "ui.json"), """
+            {"alertNotifications":false,"batteryAlerts":{
+              "old":{"name":"Mouse","threshold":20},
+              "off":{"name":"Keyboard","threshold":0},
+              "custom":{"name":"Headset","threshold":13}
+            }}
+            """);
+        var settings = Settings();
+        using var vm = new BatteryPanelViewModel();
+        vm.AttachSettings(settings);
+        var mouse = new PeripheralBattery("Mouse", 11, BatteryState.OnBattery) { DeviceId = "old" };
+        vm.Show([mouse, new("Pad", 10, BatteryState.OnBattery)], "");
+        Assert.False(vm.Items[0].IsLow);
+        Assert.True(vm.Items[1].IsLow);
+        Assert.Equal(10, vm.AlertOptions.Single(o => o.Name == "Mouse").Threshold);
+        Assert.Equal(10, vm.AlertOptions.Single(o => o.Name == "Pad").Threshold);
+        Assert.Equal(0, vm.AlertOptions.Single(o => o.Name == "Keyboard").Threshold);
+        Assert.Equal(13, vm.AlertOptions.Single(o => o.Name == "Headset").Threshold);
+        Assert.Equal(10, new BatteryAlertPreference("invalid", 150).Limit);
+        vm.AlertOptions.Single(o => o.Name == "Mouse").Threshold = 20;
+        Assert.True(await settings.StopAndFlushAsync());
+        var restored = Settings();
+        Assert.False(restored.Current.AlertNotifications);
+        Assert.Equal(20, restored.Current.BatteryAlerts!["old"].Limit);
+        Assert.Equal(10, restored.Current.BatteryAlerts["Pad"].Limit);
+        Assert.True(await restored.StopAndFlushAsync());
+    }
+
+    [Fact]
     public void WarnsOnceAtOrBelowThresholdAndRearmsAfterRecovery()
     {
         var policy = new BatteryAlertPolicy();
@@ -92,7 +123,7 @@ public sealed class BatteryAlertTests : IDisposable
         panel.AttachSettings(settings);
         var notices = new List<string>();
         panel.LowBattery += (_, text) => notices.Add(text);
-        PeripheralBattery[] devices = [Mouse(10), new("DualSense", 15, BatteryState.OnBattery, true)];
+        PeripheralBattery[] devices = [Mouse(10), new("DualSense", 5, BatteryState.OnBattery, true)];
         settings.Update(s => s.AlertNotifications = false);
         panel.Show(devices, "off");
         Assert.Empty(notices);
@@ -100,7 +131,7 @@ public sealed class BatteryAlertTests : IDisposable
         panel.Show(devices, "on");
         var notification = Assert.Single(notices);
         Assert.Contains("G502 X 10%", notification);
-        Assert.Contains("DualSense ≈15%", notification);
+        Assert.Contains("DualSense ≈5%", notification);
         panel.Show(devices, "refresh");
         Assert.Single(notices);
         var mouse = panel.AlertOptions.Single(o => o.Name == "G502 X");
