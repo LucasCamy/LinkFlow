@@ -1,3 +1,4 @@
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using HidSharp;
@@ -8,6 +9,7 @@ namespace LinkFlow.App.Services;
 internal sealed class PeripheralBatteryReader
 {
     private readonly Dictionary<string, (PeripheralBattery Reading, DateTimeOffset At)> _lastReadings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly BatteryRuntimeEstimator _runtime = new();
     private readonly Dictionary<string, ProXBattery> _headsets = new(StringComparer.OrdinalIgnoreCase);
 
     // O caminho distingue receptores iguais. Não guardar endereço Bluetooth nem série no ui.json.
@@ -44,11 +46,27 @@ internal sealed class PeripheralBatteryReader
                         if (ReadLightspeed(d, token) is { } peripheral) Add(peripheral);
                     }
                 }
-                else if (PeripheralBattery.ControllerName(d.VendorID, d.ProductID) is string name &&
-                         d.GetMaxInputReportLength() is 32 or 64 or 78)
+                else if (d.VendorID == 0x2DC8 && d.ProductID is 0x310B or 0x3109)
                 {
-                    using var stream = Open(d);
-                    Add(ReadController(stream, d, token) ?? new(name, null, BatteryState.Unknown));
+                    int length = d.GetMaxInputReportLength();
+                    if (length is 15 or 64 && PeripheralBattery.Pro3Receiver(d.ProductID, length, d.GetProductName()) is { } pad)
+                        Add(pad);
+                }
+                else if (PeripheralBattery.ControllerName(d.VendorID, d.ProductID) is string name &&
+                         (d.VendorID == 0x054C ? d.GetMaxInputReportLength() is 64 or 78
+                             : d.GetMaxInputReportLength() is 32 or 34))
+                {
+                    PeripheralBattery? reading = null;
+                    try
+                    {
+                        using var stream = Open(d);
+                        reading = ReadController(stream, d, token);
+                    }
+                    catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
+                    {
+                        // Mesmo quando o jogo ocupa a interface, o controle continua presente.
+                    }
+                    Add(reading ?? new(name, null, BatteryState.Connected));
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -61,7 +79,10 @@ internal sealed class PeripheralBatteryReader
             _headsets.Remove(path);
         foreach (string path in _lastReadings.Keys.Where(key => !receivers.Contains(key)).ToArray())
             _lastReadings.Remove(path);
-        return result.OrderBy(b => b.Name, StringComparer.Ordinal).ToArray();
+        _runtime.Update(result, Environment.TickCount64);
+        return result.OrderBy(b => b.Name, StringComparer.Ordinal)
+            .ThenBy(b => b.State == BatteryState.ReceiverOnly)
+            .ThenBy(b => b.DeviceId, StringComparer.Ordinal).ToArray();
     }
 
     private PeripheralBattery? ReadLightspeed(HidDevice device, CancellationToken token)
@@ -90,7 +111,7 @@ internal sealed class PeripheralBatteryReader
     {
         var age = now - at;
         return age >= TimeSpan.Zero && age < TimeSpan.FromMinutes(5)
-            ? reading with { State = BatteryState.Unknown, LastSeen = at }
+            ? reading with { State = BatteryState.Unknown, LastSeen = at, Runtime = null }
             : new(reading.Name, null, BatteryState.Unknown);
     }
 
