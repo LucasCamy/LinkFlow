@@ -49,8 +49,16 @@ internal sealed class PeripheralBatteryReader
                 else if (d.VendorID == 0x2DC8 && d.ProductID is 0x310B or 0x3109)
                 {
                     int length = d.GetMaxInputReportLength();
-                    if (length is 15 or 64 && PeripheralBattery.Pro3Receiver(d.ProductID, length, d.GetProductName()) is { } pad)
-                        Add(pad);
+                    if (length != 64 || PeripheralBattery.Pro3Receiver(d.ProductID, length, d.GetProductName()) is not { } pad)
+                        continue;
+                    string path = d.DevicePath;
+                    if (NativeDevices.UsbPort(path) is { } usb)
+                    {
+                        path = $"{usb.Hub}|{usb.Port}";
+                        pad = pad with { Name = $"{pad.Name} · USB #{usb.Port}" };
+                    }
+                    var reading = ReadPro3(d, pad, token);
+                    result.Add(reading with { DeviceId = DeviceKey(path, pad.Name) });
                 }
                 else if (PeripheralBattery.ControllerName(d.VendorID, d.ProductID) is string name &&
                          (d.VendorID == 0x054C ? d.GetMaxInputReportLength() is 64 or 78
@@ -83,6 +91,44 @@ internal sealed class PeripheralBatteryReader
         return result.OrderBy(b => b.Name, StringComparer.Ordinal)
             .ThenBy(b => b.State == BatteryState.ReceiverOnly)
             .ThenBy(b => b.DeviceId, StringComparer.Ordinal).ToArray();
+    }
+
+    private static PeripheralBattery ReadPro3(HidDevice device, PeripheralBattery pad, CancellationToken token)
+    {
+        try
+        {
+            uint usage = device.ProductID == 0x310B ? 0xFF7A0001u : 0x008C0001u;
+            if (device.GetMaxOutputReportLength() != 64 ||
+                !device.GetReportDescriptor().DeviceItems.Any(item => item.Usages.GetAllValues().Contains(usage)))
+                return pad;
+
+            // Uma consulta de estado sem alterar o modo, suspender os controles
+            // ou escrever configuração. Ignorar respostas de outros clientes.
+            using var stream = Open(device);
+            var request = new byte[64];
+            request[0] = 0x81;
+            request[1] = 0x04;
+            request[2] = 0x03;
+            request[4] = 0x23;
+            request[5] = 0x01;
+            token.ThrowIfCancellationRequested();
+            stream.WriteTimeout = 200;
+            stream.Write(request);
+            long deadline = Environment.TickCount64 + 200;
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                long remaining = deadline - Environment.TickCount64;
+                if (remaining <= 0) break;
+                stream.ReadTimeout = (int)remaining;
+                if (pad.Pro3Status(stream.Read()) is { } status) return status;
+            }
+        }
+        catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
+        {
+            // Preservar a presença do receptor quando o canal não estiver disponível.
+        }
+        return pad;
     }
 
     private PeripheralBattery? ReadLightspeed(HidDevice device, CancellationToken token)
