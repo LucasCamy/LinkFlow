@@ -19,17 +19,41 @@ internal record PeripheralBattery(string Name, int? Percent, BatteryState State,
         return new(name, data[0], state);
     }
 
-    // Esses PIDs são compartilhados por vários modelos. O receptor 3109 não
-    // confirma o vínculo. No 310B só contar a coleção de gamepad, sem usar
-    // a carga "cheia" do Xbox com fio virtual nem mudar o modo do receptor.
+    // O 310B também expõe um gamepad XInput de 15 bytes com carga fictícia.
+    // Usar somente o canal de 64 bytes, com nome e uso do receptor Pro 3.
     internal static PeripheralBattery? Pro3Receiver(int product, int length, string? name)
     {
-        if (name?.Contains("8BitDo Pro 3 Receiver", StringComparison.OrdinalIgnoreCase) != true) return null;
-        return (product, length) switch
+        if (length != 64 || !string.Equals(name, "8BitDo Pro 3 Receiver", StringComparison.OrdinalIgnoreCase)) return null;
+        return product switch
         {
-            (0x310B, 15) => new("8BitDo Pro 3", null, BatteryState.Connected),
-            (0x3109, 64) => new("8BitDo Pro 3", null, BatteryState.ReceiverOnly),
+            0x310B => new("8BitDo Pro 3", null, BatteryState.Connected),
+            0x3109 => new("8BitDo Pro 3", null, BatteryState.ReceiverOnly),
             _ => null
+        };
+    }
+
+    // Consulta pontual 0003/0123. Os receptores 1.01 e 1.04 retornam o mesmo
+    // campo da telemetria do Pro 3, sem entrar no modo de configuração.
+    internal PeripheralBattery? Pro3Status(ReadOnlySpan<byte> report)
+    {
+        if (report.Length != 64 || report[..8] is not [2, 4, 4, 0, 3, 0, 24, 0]) return null;
+        int raw = report[41] & 0x7F;
+        bool charging = (report[41] & 0x80) != 0;
+        if (raw > 100 || report[18..42].IndexOfAnyExcept((byte)0) < 0) return null;
+
+        // Na base o receptor pode repetir o último pacote indefinidamente.
+        // Não interpretar esse registro como uma carga ao vivo.
+        bool idle = State == BatteryState.ReceiverOnly;
+        if (idle && (!charging || report[40] != 9)) return null;
+
+        // Escala empírica da curva do Pro 3 (90 em carga plena).
+        // https://github.com/NicolasBeatum/pro3-24g-gyro-bridge/blob/main/docs/PROTOCOL.md
+        int percent = (int)Math.Round(Math.Min(raw, 90) * 100.0 / 90);
+        return this with
+        {
+            Percent = percent,
+            Estimated = true,
+            State = idle ? BatteryState.ReceiverOnly : charging ? BatteryState.Charging : BatteryState.OnBattery
         };
     }
 

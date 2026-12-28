@@ -146,7 +146,7 @@ public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposabl
         public string Name { get; }
         public bool HasLevel => _battery.Percent.HasValue;
         public int Level => _battery.Percent ?? 0;
-        public bool IsStale => _battery.LastSeen.HasValue;
+        public bool IsStale => _battery.LastSeen.HasValue || (_battery.State == BatteryState.ReceiverOnly && HasLevel);
         public bool IsLow => BatteryAlertPolicy.IsLow(_battery, _limit);
         public bool IsCharging => _battery.State == BatteryState.Charging;
         public string Value => HasLevel ? $"{(_battery.Estimated ? "≈" : "")}{Level}%" : Fmt.Missing;
@@ -162,6 +162,8 @@ public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposabl
         {
             get
             {
+                if (_battery.State == BatteryState.ReceiverOnly && HasLevel)
+                    return T("Última leitura ao entrar na base", "Last reading when docked");
                 if (IsStale) return T("Sem sinal · Última leitura", "No signal · Last reading");
                 string mode = _battery.State switch
                 {

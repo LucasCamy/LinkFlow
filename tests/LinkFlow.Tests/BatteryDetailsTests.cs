@@ -9,15 +9,15 @@ public class BatteryDetailsTests
     public void Pro3CountsOneGamepadAndOneReceiverWithoutTreatingEitherAsFull()
     {
         const string receiver = "8BitDo Pro 3 Receiver";
-        var pad = PeripheralBattery.Pro3Receiver(0x310B, 15, $"Controller ({receiver})")!;
+        var pad = PeripheralBattery.Pro3Receiver(0x310B, 64, receiver)!;
         var other = PeripheralBattery.Pro3Receiver(0x3109, 64, receiver)!;
         Assert.Equal("8BitDo Pro 3", pad.Name);
         Assert.Equal(BatteryState.ReceiverOnly, other.State);
         Assert.Equal(BatteryState.Connected, pad.State);
         Assert.Null(PeripheralBattery.Controller(0x2DC8, 0x310B, new byte[15]));
-        Assert.Null(PeripheralBattery.Pro3Receiver(0x310B, 15, "8BitDo Ultimate 2 Wireless"));
+        Assert.Null(PeripheralBattery.Pro3Receiver(0x310B, 64, "8BitDo Ultimate 2 Wireless"));
         Assert.Null(PeripheralBattery.Pro3Receiver(0x3109, 64, null));
-        foreach (int size in new[] { 3, 8, 9, 64 })
+        foreach (int size in new[] { 3, 8, 9, 15 })
             Assert.Null(PeripheralBattery.Pro3Receiver(0x310B, size, receiver));
 
         using var panel = new BatteryPanelViewModel();
@@ -32,6 +32,95 @@ public class BatteryDetailsTests
             Assert.False(item.IsLow);
             Assert.DoesNotContain("%", item.Value);
         });
+    }
+
+    private static byte[] ReceiverReport(byte battery, byte status = 0)
+    {
+        var report = new byte[64];
+        new byte[] { 2, 4, 4, 0, 3, 0, 24, 0 }.CopyTo(report, 0);
+        report[22] = 128;
+        report[40] = status;
+        report[41] = battery;
+        return report;
+    }
+
+    [Theory]
+    [InlineData(66, 73)]
+    [InlineData(67, 74)]
+    [InlineData(88, 98)]
+    [InlineData(89, 99)]
+    [InlineData(90, 100)]
+    [InlineData(0, 0)]
+    public void Pro3ReceiverScalesEstimatedLevelAndSeparatesChargeBit(byte raw, int percent)
+    {
+        var pad = PeripheralBattery.Pro3Receiver(0x310B, 64, "8BitDo Pro 3 Receiver")!;
+        var live = pad.Pro3Status(ReceiverReport(raw))!;
+        Assert.True(live.Estimated);
+        Assert.Equal(percent, live.Percent);
+        Assert.Equal(BatteryState.OnBattery, live.State);
+        var charging = pad.Pro3Status(ReceiverReport((byte)(raw | 128)))!;
+        Assert.Equal(percent, charging.Percent);
+        Assert.Equal(BatteryState.Charging, charging.State);
+        Assert.False(new BatteryPanelViewModel.Item(charging).IsLow);
+    }
+
+    [Fact]
+    public void Pro3RejectsTruncatedEmptyForeignAndInvalidReplies()
+    {
+        var pad = PeripheralBattery.Pro3Receiver(0x310B, 64, "8BitDo Pro 3 Receiver")!;
+        var report = ReceiverReport(66);
+        Assert.Null(pad.Pro3Status(report[..42]));
+        foreach (int offset in Enumerable.Range(0, 8))
+        {
+            var foreign = ReceiverReport(66);
+            foreign[offset] ^= 1;
+            Assert.Null(pad.Pro3Status(foreign));
+        }
+        report.AsSpan(18).Clear();
+        Assert.Null(pad.Pro3Status(report));
+        Assert.Null(pad.Pro3Status(ReceiverReport(101)));
+        Assert.Null(pad.Pro3Status(ReceiverReport(255)));
+    }
+
+    [Fact]
+    public void Pro3DockedSamplesStayStaleAndCannotFireOrRearmAlerts()
+    {
+        var idle = PeripheralBattery.Pro3Receiver(0x3109, 64, "8BitDo Pro 3 Receiver")!;
+        Assert.Null(idle.Pro3Status(ReceiverReport(66, 9)));
+        Assert.Null(idle.Pro3Status(ReceiverReport(194)));
+        var docked = idle.Pro3Status(ReceiverReport(194, 9))!;
+        Assert.Equal(73, docked.Percent);
+        Assert.Equal(98, idle.Pro3Status(ReceiverReport(216, 9))!.Percent);
+        var policy = new BatteryAlertPolicy();
+        var low = new PeripheralBattery(idle.Name, 10, BatteryState.OnBattery);
+        Assert.True(policy.ShouldNotify(low, 10, true));
+        Assert.False(policy.ShouldNotify(docked, 10, true));
+        Assert.False(policy.ShouldNotify(low, 10, true));
+        var item = new BatteryPanelViewModel.Item(docked with { Percent = 4 });
+        Assert.True(item.IsStale);
+        Assert.False(item.IsCharging);
+        Assert.False(item.IsLow);
+        Assert.DoesNotContain(":", item.Detail);
+    }
+
+    [Fact]
+    public void Pro3ReceiversKeepIndividualLimitsWhenOneIsDocked()
+    {
+        var active = PeripheralBattery.Pro3Receiver(0x310B, 64, "8BitDo Pro 3 Receiver")!;
+        var first = active.Pro3Status(ReceiverReport(9))! with { Name = "8BitDo Pro 3 · USB #3", DeviceId = "A" };
+        var second = first with { Name = "8BitDo Pro 3 · USB #4", DeviceId = "B" };
+        using var panel = new BatteryPanelViewModel();
+        panel.Show([first, second], "");
+        panel.AlertOptions.Single(o => o.Name == second.Name).Threshold = 5;
+        Assert.True(panel.Items[0].IsLow);
+        Assert.False(panel.Items[1].IsLow);
+        panel.Show([second with { State = BatteryState.ReceiverOnly }, first], "");
+        Assert.True(panel.Items[0].IsStale);
+        Assert.True(panel.Items[1].IsLow);
+        panel.Show([second, first], "");
+        Assert.False(panel.Items[0].IsLow);
+        Assert.True(panel.Items[1].IsLow);
+        Assert.Equal(2, panel.AlertOptions.Count);
     }
 
     [Theory]

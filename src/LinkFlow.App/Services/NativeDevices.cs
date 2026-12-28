@@ -40,6 +40,29 @@ internal static class NativeDevices
     public static string? Parent(string? instanceId) =>
         Locate(instanceId, out uint node) ? String(node, DeviceRelations, 8) : null;
 
+    // A identidade HID muda quando o receptor entra em repouso. O hub e sua
+    // porta USB identificam a mesma conexão nos dois modos, sem usar a série.
+    internal static (string Hub, uint Port)? UsbPort(string interfacePath)
+    {
+        var key = new DevPropKey { FmtId = new("78c34fc8-104a-4aca-9ea4-524d52996e57"), Pid = 256 };
+        var buffer = new byte[1024];
+        uint size = (uint)buffer.Length;
+        if (CM_Get_Device_Interface_PropertyW(interfacePath, ref key, out uint type, buffer, ref size, 0) != CrSuccess ||
+            type != DevpropTypeString || size < 2 || size > buffer.Length) return null;
+        string? instance = System.Text.Encoding.Unicode.GetString(buffer, 0, (int)size).TrimEnd('\0');
+        for (int i = 0; i < 5 && instance != null; i++, instance = Parent(instance))
+        {
+            if (!instance.StartsWith(@"USB\VID_", StringComparison.OrdinalIgnoreCase) ||
+                instance.Contains("&MI_", StringComparison.OrdinalIgnoreCase) ||
+                instance.Contains("&IG_", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!Locate(instance, out uint node)) return null;
+            if (UInt32(node, new("a45c254e-df1c-4efd-8020-67d146a850e0"), 30) is uint port and > 0 and <= 255 &&
+                Parent(instance) is string hub)
+                return (hub, port);
+        }
+        return null;
+    }
+
     public static DeviceDriverInfo? Driver(string? instanceId)
     {
         if (!Locate(instanceId, out uint node)) return null;
@@ -97,6 +120,10 @@ internal static class NativeDevices
 
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int CM_Locate_DevNodeW(out uint devInst, string deviceId, uint flags);
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int CM_Get_Device_Interface_PropertyW(string path, ref DevPropKey key, out uint type,
+        [Out] byte[] buffer, ref uint size, uint flags);
 
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int CM_Get_DevNode_PropertyW(uint devInst, ref DevPropKey key, out uint type, [Out] byte[]? buffer,
