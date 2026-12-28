@@ -41,7 +41,7 @@ public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposabl
                 new("DualSense", 25, BatteryState.OnBattery, true),
                 new("DualSense Edge", 35, BatteryState.OnBattery, true),
                 new("8BitDo SN30 Pro", 10, BatteryState.OnBattery),
-                new("8BitDo Pro 3", null, BatteryState.Connected)
+                new("8BitDo Pro 3", 78, BatteryState.DockEstimate, true)
             ], T("Simulação", "Simulation"));
             return;
         }
@@ -148,7 +148,13 @@ public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposabl
         public int Level => _battery.Percent ?? 0;
         public bool IsStale => _battery.LastSeen.HasValue || (_battery.State == BatteryState.ReceiverOnly && HasLevel);
         public bool IsLow => BatteryAlertPolicy.IsLow(_battery, _limit);
-        public bool IsCharging => _battery.State == BatteryState.Charging;
+        public bool IsCharging => _battery.State is BatteryState.Charging or BatteryState.DockEstimate;
+        public string? DockHint => _battery.State != BatteryState.DockEstimate ? null :
+            _battery.DockCycles == 0
+                ? T("Estimativa inicial pelo tempo observado na base. O controle atualiza o nível ao sair.",
+                    "Initial estimate based on observed time in the dock. The controller updates its level when removed.")
+                : T("Estimativa pelo tempo na base e pelo histórico deste controle. O nível é corrigido ao sair.",
+                    "Estimate based on time in the dock and this controller’s history. The level updates when removed.");
         public string Value => HasLevel ? $"{(_battery.Estimated ? "≈" : "")}{Level}%" : Fmt.Missing;
         private static string Duration(TimeSpan runtime)
         {
@@ -168,6 +174,8 @@ public sealed partial class BatteryPanelViewModel : ObservableObject, IDisposabl
                 string mode = _battery.State switch
                 {
                     BatteryState.ReceiverOnly => T("Apenas o receptor detectado", "Only the receiver detected"),
+                    BatteryState.DockEstimate when Level >= 99 => T("Na base · Carga estimada", "Docked · Estimated charge"),
+                    BatteryState.DockEstimate => T("Carregando na base · Estimativa", "Charging in dock · Estimated"),
                     BatteryState.Charging => T("Carregando", "Charging"),
                     BatteryState.Full => T("Carga completa", "Fully charged"),
                     BatteryState.OnBattery when IsLow => T("Bateria baixa", "Low battery"),

@@ -23,7 +23,7 @@ internal sealed class BatteryAlertPolicy
         if (_notified.TryGetValue(id, out int previous) && previous != limit)
             _notified.Remove(id);
 
-        if (device.LastSeen != null || device.State is BatteryState.Unknown or BatteryState.ReceiverOnly) return false;
+        if (device.LastSeen != null || device.State is BatteryState.Unknown or BatteryState.ReceiverOnly or BatteryState.DockEstimate) return false;
         // Uma estimativa pode oscilar perto do limite. Não rearmar só por perder
         // contato, conectar o cabo ou subir um ponto percentual.
         if (device.State == BatteryState.Full ||

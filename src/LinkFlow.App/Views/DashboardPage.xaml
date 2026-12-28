@@ -244,7 +244,8 @@
                                                             </Style>
                                                         </ProgressBar.Style>
                                                     </ProgressBar>
-                                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource SystemDetail}" Margin="0" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource SystemDetail}" Margin="0" TextWrapping="Wrap"
+                                                               ToolTip="{Binding DockHint}"/>
                                                 </StackPanel>
                                             </Border>
                                         </DataTemplate>

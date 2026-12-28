@@ -10,6 +10,7 @@ internal sealed class PeripheralBatteryReader
 {
     private readonly Dictionary<string, (PeripheralBattery Reading, DateTimeOffset At)> _lastReadings = new(StringComparer.OrdinalIgnoreCase);
     private readonly BatteryRuntimeEstimator _runtime = new();
+    private Pro3DockEstimator? _dock;
     private readonly Dictionary<string, ProXBattery> _headsets = new(StringComparer.OrdinalIgnoreCase);
 
     // O caminho distingue receptores iguais. Não guardar endereço Bluetooth nem série no ui.json.
@@ -52,13 +53,18 @@ internal sealed class PeripheralBatteryReader
                     if (length != 64 || PeripheralBattery.Pro3Receiver(d.ProductID, length, d.GetProductName()) is not { } pad)
                         continue;
                     string path = d.DevicePath;
-                    if (NativeDevices.UsbPort(path) is { } usb)
+                    var port = NativeDevices.UsbPort(path);
+                    if (port is { } usb)
                     {
                         path = $"{usb.Hub}|{usb.Port}";
                         pad = pad with { Name = $"{pad.Name} · USB #{usb.Port}" };
                     }
+                    pad = pad with { DeviceId = DeviceKey(path, pad.Name) };
                     var reading = ReadPro3(d, pad, token);
-                    result.Add(reading with { DeviceId = DeviceKey(path, pad.Name) });
+                    // Sem uma porta estável, não associar históricos entre os modos HID.
+                    if (port.HasValue)
+                        reading = (_dock ??= new()).Update(reading, DateTimeOffset.UtcNow);
+                    result.Add(reading);
                 }
                 else if (PeripheralBattery.ControllerName(d.VendorID, d.ProductID) is string name &&
                          (d.VendorID == 0x054C ? d.GetMaxInputReportLength() is 64 or 78
